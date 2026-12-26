@@ -1,8 +1,9 @@
 # FPL Signals: what differs from Jeevs in each step
 
 FPL Signals is its own repository, aykayai/fpl-edge. It is checked out at `Desktop/aykay AI/fpl-signals`, with one worktree per change beside it (`fpl-signals-<piece>`).
-- **Live branch:** `claude/fpl-signals-server`, served from `~/fpl-signals` on the same server, port 8090, compose project `signals`.
-- **`main`:** what Andy merges. GitHub Pages serves it as the backup copy.
+- **`main`** is the source of truth. Andy merges each pull request into it, and GitHub Pages serves it as the backup copy.
+- **Live** runs from `~/fpl-signals` on the same server, port 8090, compose project `signals`. A release goes live before Andy merges it, so live can be ahead of `main` for a while. The commit that is live is recorded on the server in `~/fpl-live-commit`.
+- The old live branch, `claude/fpl-signals-server`, stopped at v14.9.0 in November 2026: do not build on it or push to it.
 
 The nine steps are the same; these are the places where FPL Signals does things its own way. Its repository carries a copy of this skill and its own CLAUDE.md.
 
@@ -42,19 +43,29 @@ Use a rig that renders the real app with invented state for anything of his (his
 ## 6. Checks first
 
 - New checks go in the matching `server/test_*.mjs` (the gate, rules, pages, extra).
-- Run `node server/test_gate.mjs` while building. Before release, run the whole set: `node server/run_tests.mjs` with STATE_DIR (a frozen state, holding `.frozen`), JSDOM_DIR and OLD_REF (the live commit), as in README-SERVER.md.
+- Run `node server/test_gate.mjs` while building. The release script runs the whole set; to run it yourself: `STATE_DIR="$(git config fpl.rig)/state" JSDOM_DIR="$(git config fpl.rig)" EXTRA=test_rules.mjs node server/run_tests.mjs`.
 - Suite floors live in `run_tests.mjs`: a fall is a signal, not a fix.
 
-## 7. Release (by hand, one step per command)
+## 7. Release
 
-1. Check the live version (`curl -s http://127.0.0.1:8090/api/status` on the server). Then merge `origin/claude/fpl-signals-server` and `origin/main` into your branch. Never settle a version conflict with `--ours` on a whole file: take theirs, then bump again.
-2. Bump the version (`node scripts/bump-version.mjs`) and commit by path.
-3. Run the whole test set (step 6).
-4. Take FPL Signals' own deploy lock (his words, 26 Dec 2026: "fintel, jeevs and fpl signals should have their own deploy locks"): `ssh $SERVER 'mkdir ~/fpl-deploy.lock && echo "SESSION BRANCH $(date -u +%H:%M)" > ~/fpl-deploy.lock/who'`. If mkdir fails, another session is deploying FPL Signals: read `who` and wait. Jeevs and Fintel deploys do not block it. Holding it, fetch again. If the live branch moved past yours, release the lock, merge and test again.
-5. Deploy from git: `git push -q origin HEAD:claude/fpl-signals-server && git -c core.autocrlf=false archive --format=tar.gz HEAD | ssh $SERVER 'cd ~/fpl-signals && tar xzf - && docker compose -f docker-compose.signals.yml -p signals up -d --build'`.
-6. Health: `/api/status` reports the new version, and the container log has no errors since the deploy.
-7. Release the lock (`ssh $SERVER 'rm -rf ~/fpl-deploy.lock'`) and the claim.
-8. Open the pull request to `main` with the card as its body; Andy merges it. After he merges, check `git diff HEAD origin/main` against the live version (29 Nov 2026: commits pushed after his merge missed main).
+```bash
+tools/ship.sh SESSION X.Y.Z "PR title" CARD.md
+tools/ship.sh --check SESSION X.Y.Z "PR title" CARD.md   # everything up to the deploy, changing nothing live
+```
+
+Run it from that repository (his words, 26 Dec 2026: "do the fpl signals release script too"). It stops at the first fault:
+- **0. Conformance:** the card's lines, a clean branch, the test rig, and no server address in the change or the card.
+- **1. Main and live:** it merges `main`. It refuses a branch that lacks the live commit, because deploying it would undo another session's release. Merge the commit it names, then rerun.
+- **2. Version:** it must be above the live one; the script sets it in all three files and commits it.
+- **3.** It pushes and opens the pull request to `main`, with the card as its body.
+- **4. Tests:** every suite, with the regression suite compared against the live commit. When projections move on purpose, the card needs a line starting "Figures move:" with what Andy agreed; without it, a failed regression suite stops the release.
+- **5-6. Lock:** it takes FPL Signals' own lock, `~/fpl-deploy.lock` (his words, 26 Dec 2026: "fintel, jeevs and fpl signals should have their own deploy locks"), then checks main and live again under it.
+- **7-8. Deploy:** from git. Then live must serve the new version, answer on the page, every script and `/api/status`, equal the commit exactly, and log no errors.
+- **9.** It releases the lock and your claim. Andy merges the pull request.
+
+Two git settings on this machine hold what a public repository must not: `git config fpl.server` (the address) and `git config fpl.rig` (the test rig: `Desktop/aykay AI/fpl-signals-rig`, a frozen state and jsdom). After Andy merges, check `git diff HEAD origin/main`: commits pushed after his merge miss main (29 Nov 2026).
+
+Never settle a version conflict with `--ours` on a whole file: take theirs, then rerun.
 
 ## 8. Pictures
 

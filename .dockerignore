@@ -8,3 +8,5 @@ node_modules
 design
 docs
 *.md
+tools
+.claude
