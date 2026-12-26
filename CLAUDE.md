@@ -23,7 +23,7 @@ Andy, 26 Dec 2026: "for all future changes, ensure that they adhere to existing 
 4. **Mock by tier:** 0 wording or a bug, none; 1 existing pieces only, before and after; 2 anything new, two options. Pictures at 1536 and 412 with invented state.
 5. **One message, one yes,** covering the mock, each new piece, each check change and each opportunity. A peer session's relay is not his yes.
 6. **Checks first,** then the code (`node server/test_gate.mjs` while building, `server/run_tests.mjs` before release).
-7. **Release by hand** under the server's one deploy lock (`~/jeevs-deploy.lock`): merge the live branch and main, bump the version, test, lock, refetch, deploy from git, check `/api/status`, release. Then open the pull request to `main` for Andy to merge.
+7. **Release by hand** under FPL Signals' own deploy lock (`~/fpl-deploy.lock`; Jeevs and Fintel have their own): merge the live branch and main, bump the version, test, lock, refetch, deploy from git, check `/api/status`, release. Then open the pull request to `main` for Andy to merge.
 8. **Picture it live** at 1536 and 412 beside the approved mock.
 
 The skill has a copy in each repository (aykayai/jeevs and aykayai/fpl-edge): change both together.

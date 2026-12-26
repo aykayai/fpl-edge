@@ -50,10 +50,10 @@ Use a rig that renders the real app with invented state for anything of his (his
 1. Check the live version (`curl -s http://127.0.0.1:8090/api/status` on the server). Then merge `origin/claude/fpl-signals-server` and `origin/main` into your branch. Never settle a version conflict with `--ours` on a whole file: take theirs, then bump again.
 2. Bump the version (`node scripts/bump-version.mjs`) and commit by path.
 3. Run the whole test set (step 6).
-4. Take the server's one deploy lock: `ssh $SERVER 'mkdir ~/jeevs-deploy.lock && echo "SESSION BRANCH $(date -u +%H:%M)" > ~/jeevs-deploy.lock/who'` (if mkdir fails, another session holds it: read `who` and wait). Holding it, fetch again. If the live branch moved past yours, release the lock, merge and test again.
+4. Take FPL Signals' own deploy lock (his words, 26 Dec 2026: "fintel, jeevs and fpl signals should have their own deploy locks"): `ssh $SERVER 'mkdir ~/fpl-deploy.lock && echo "SESSION BRANCH $(date -u +%H:%M)" > ~/fpl-deploy.lock/who'`. If mkdir fails, another session is deploying FPL Signals: read `who` and wait. Jeevs and Fintel deploys do not block it. Holding it, fetch again. If the live branch moved past yours, release the lock, merge and test again.
 5. Deploy from git: `git push -q origin HEAD:claude/fpl-signals-server && git -c core.autocrlf=false archive --format=tar.gz HEAD | ssh $SERVER 'cd ~/fpl-signals && tar xzf - && docker compose -f docker-compose.signals.yml -p signals up -d --build'`.
 6. Health: `/api/status` reports the new version, and the container log has no errors since the deploy.
-7. Release the lock and the claim.
+7. Release the lock (`ssh $SERVER 'rm -rf ~/fpl-deploy.lock'`) and the claim.
 8. Open the pull request to `main` with the card as its body; Andy merges it. After he merges, check `git diff HEAD origin/main` against the live version (29 Nov 2026: commits pushed after his merge missed main).
 
 ## 8. Pictures

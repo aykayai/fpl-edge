@@ -14,7 +14,7 @@ Every change to any of the three apps follows the nine steps below, with no exce
 - **Fintel:** the steps, with `apps/fintel.md` for its stylesheet, mocks, gate and hand release.
 - **FPL Signals:** the steps, with `apps/fpl-signals.md` for its repository, house style, rig, tests and hand release.
 
-Read the app's file before step 1. Where it differs, it wins for that app; everything else here applies unchanged: one card with its Opportunities, Reuses and New lines, the mock tier, one yes, checks first, a release under the server's one deploy lock, and live pictures.
+Read the app's file before step 1. Where it differs, it wins for that app; everything else here applies unchanged: one card with its Opportunities, Reuses and New lines, the mock tier, one yes, checks first, a release under the app's own deploy lock (Jeevs `~/jeevs-deploy.lock`, Fintel `~/fintel-deploy.lock`, FPL Signals `~/fpl-deploy.lock`), and live pictures.
 
 This skill has a copy in each repository (aykayai/jeevs and aykayai/fpl-edge). Change both together. aykayai/fpl-edge is public: its copy leaves out `apps/fintel.md`, and no server address, key or data of his goes in it.
 
