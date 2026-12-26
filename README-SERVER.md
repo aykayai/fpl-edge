@@ -118,6 +118,8 @@ the start is jittered.
 
 ## Tests
 
+`tools/ship.sh` runs all of these and then releases (its header says how).
+
 - `node server/test_gate.mjs`: the server gate, offline, seconds. Runs in
   CI on every push (.github/workflows/test.yml).
 - `STATE_DIR=<state> JSDOM_DIR=<folder with node_modules/jsdom>

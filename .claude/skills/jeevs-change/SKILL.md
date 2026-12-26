@@ -11,8 +11,8 @@ Andy's words, 26 Dec 2026: "for all future changes, ensure that they adhere to e
 
 Every change to any of the three apps follows the nine steps below, with no exceptions for small ones (tier 0 only skips the mock).
 - **Jeevs:** the steps as written.
-- **Fintel:** the steps, with `apps/fintel.md` for its stylesheet, mocks, gate and hand release.
-- **FPL Signals:** the steps, with `apps/fpl-signals.md` for its repository, house style, rig, tests and hand release.
+- **Fintel:** the steps, with `apps/fintel.md` for its stylesheet, mocks and gate; it releases with `tools/ship.sh --fintel`.
+- **FPL Signals:** the steps, with `apps/fpl-signals.md` for its repository, house style, rig and tests; it releases with its own `tools/ship.sh`.
 
 Read the app's file before step 1. Where it differs, it wins for that app; everything else here applies unchanged: one card with its Opportunities, Reuses and New lines, the mock tier, one yes, checks first, a release under the app's own deploy lock (Jeevs `~/jeevs-deploy.lock`, Fintel `~/fintel-deploy.lock`, FPL Signals `~/fpl-deploy.lock`), and live pictures.
 
