@@ -89,7 +89,7 @@ const IDB={
 /* The snapshot the instant start reads: {v, commit, files:{url:text}, at}.
    SNAP_V changes when what is saved changes shape (2: last season's stats
    arrive as final rows only, 13 Oct 2026); an older copy is not used. */
-const SNAP_V=2;
+const SNAP_V=3;   // 3 (1 Jan 2027): last season's row carries status_weeks
 let _snap=null;
 /* Every data read goes through here. In cache mode (the instant start) a file
    the snapshot holds is served from it; anything it lacks still comes from the
