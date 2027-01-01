@@ -315,7 +315,7 @@ function computeModel(R, o = {}) {
   /* 1 Jan 2027: each spell (flagged weeks in a row, within a season) counts 3 weeks at most */
   const byGw = (a, b) => N(a.gw) - N(b.gw), inj = {};
   const injAdd = (c, st, yr) => { if (c && st && st !== "u") (inj[c] = inj[c] || { now: "", last: "" })[yr] += "id".includes(st) ? "x" : "."; };
-  R.lstat.slice().sort(byGw).forEach(s => injAdd(lastCode[String(Math.round(N(s.id)))], s.status, "last"));
+  R.lstat.slice().sort(byGw).forEach(s => { for (const st of s.status_weeks || [s.status]) injAdd(lastCode[String(Math.round(N(s.id)))], st, "last"); });
   pstat.forEach(s => injAdd(codeOf["now|" + Math.round(N(s.id))], s.status, "now"));
   const injX = c => { const h = inj[c]; if (!h || h.now.length + h.last.length < 5) return 0;
     const t = (h.last + "|" + h.now).replace(/x{4,}/g, "xxx").replace("|", ""); return Math.max(0, t.split("x").length - 1 > 0 ? (t.match(/x/g).length / t.length) - 0.12 : 0); };

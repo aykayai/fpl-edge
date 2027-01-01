@@ -687,7 +687,10 @@ async function loadAll(force,opts){
        or doubtful, last season and this, while he was at a club ('u' = gone) */
     const injN={};
     const injAdd=(code,st,season)=>{if(!code||!st||st==="u")return;(injN[code]=injN[code]||[]).push([season,st==="i"||st==="d"]);};
-    lastStats.forEach(s=>injAdd(lastIdToCode[String(Math.round(num(s.id)))],s.status,0));
+    /* the server sends last season as one row a player, his weekly status letters
+       in status_weeks; the Pages backup reads the full file, one row a week */
+    lastStats.forEach(s=>{const c=lastIdToCode[String(Math.round(num(s.id)))];
+      (s.status_weeks?[...s.status_weeks]:[s.status]).forEach(st=>injAdd(c,st,0));});
     pstats.forEach(s=>{const p=byId[s.id];if(p)injAdd(String(p.code),s.status,1);});
     S.injExcess=Object.fromEntries(Object.entries(injN).map(([c,r])=>[c,r.length>=5?Math.max(0,flaggedShare(r)-INJ_HIST.t):0]));
     S.longOut=longAbsences(pstats);

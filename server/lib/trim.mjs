@@ -6,7 +6,12 @@
    (it sorts by gameweek and the last row wins), so the server serves that
    row alone: about 2% of the bytes, and the browser no longer parses ~30,000
    rows on every open. The derived file sits beside its source and is
-   rebuilt whenever the source is newer. */
+   rebuilt whenever the source is newer.
+
+   1 Jan 2027: one thing does read every week, the injury history factor
+   (INJ_HIST in app-core.js). With the final row alone it judged players on
+   this season only. So that row carries status_weeks: his FPL status letter
+   for each gameweek in order, e.g. "aaiiiaa". */
 
 import { readFile, writeFile, stat, rename } from "node:fs/promises";
 
@@ -38,22 +43,25 @@ function records(text) {
 export function finalRows(text) {
   const recs = records(text);
   const head = fields(recs[0]);
-  const iId = head.indexOf("id"), iGw = head.indexOf("gw");
+  const iId = head.indexOf("id"), iGw = head.indexOf("gw"), iSt = head.indexOf("status");
   if (iId < 0 || iGw < 0) return null;
-  const best = new Map();
+  const best = new Map(), weeks = new Map();
   for (let r = 1; r < recs.length; r++) {
     const f = fields(recs[r]);
     const id = f[iId], gw = Number(f[iGw]) || 0;
+    if (iSt >= 0) { if (!weeks.has(id)) weeks.set(id, []); weeks.get(id).push([gw, (f[iSt] || "-")[0]]); }
     const cur = best.get(id);
     /* ties keep the later row, as the app's last-row-wins join does */
     if (!cur || gw >= cur.gw) best.set(id, { gw, rec: recs[r] });
   }
-  return [recs[0], ...[...best.values()].map(v => v.rec)].join("\n") + "\n";
+  const letters = id => weeks.get(id).sort((a, b) => a[0] - b[0]).map(w => w[1]).join("");
+  return [iSt < 0 ? recs[0] : recs[0] + ",status_weeks",
+    ...[...best].map(([id, v]) => iSt < 0 ? v.rec : v.rec + "," + letters(id))].join("\n") + "\n";
 }
 
 /* path of the derived file, built if missing or older than the source */
 export async function finalRowsFile(full) {
-  const out = full.replace(/\.csv$/, ".final.csv");
+  const out = full.replace(/\.csv$/, ".final2.csv");
   const src = await stat(full);
   try { if ((await stat(out)).mtimeMs >= src.mtimeMs) return out; } catch { /* not built yet */ }
   const trimmed = finalRows(await readFile(full, "utf8"));
