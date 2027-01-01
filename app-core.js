@@ -693,7 +693,7 @@ async function loadAll(force,opts){
       (s.status_weeks?[...s.status_weeks]:[s.status]).forEach(st=>injAdd(c,st,0));});
     pstats.forEach(s=>{const p=byId[s.id];if(p)injAdd(String(p.code),s.status,1);});
     S.injExcess=Object.fromEntries(Object.entries(injN).map(([c,r])=>[c,r.length>=5?Math.max(0,flaggedShare(r)-INJ_HIST.t):0]));
-    S.longOut=longAbsences(pstats);
+    S.longOut=longAbsences(pstats);S.longBack=longAbsences(pstats,true);
 
     /* last season's team goals for and against — the base for the ratings */
     const lt={};const tstat={};
@@ -1618,7 +1618,32 @@ let PROP_W=0;   /* OFF 19 Oct 2026: units mismatch found live (see note above); 
    4.15 scored, his XI -3.5 a week; a free-form calibration did no better. */
 /* c re-scaled 24 Nov with the injury factor (GK x.992 DEF x1.031 MID x1.006
    FWD x1.019) so next week's total stays right; was 1.86/1.73/1.66/1.94 */
-const CURVE={k:0.625,c:{1:1.85,2:1.78,3:1.67,4:1.98}};
+/* 1 Jan 2027 (Andy: trim the later weeks): all four x.965. GW8-18 every week
+   ran about 4% high, next week included; once the FPL blend was in, a deeper
+   cut for later weeks gained nothing. Was 1.85/1.78/1.67/1.98 */
+const CURVE={k:0.625,c:{1:1.785,2:1.718,3:1.612,4:1.911}};
+/* EP (1 Jan 2027, Andy: blend in FPL's own figure). FPL's expected points for
+   the next gameweek, scaled so the league total is ours, count a quarter.
+   Half of what that changes carries into his later weeks, so next week does not
+   stand apart from them (why it was taken out in 2026). FPL works it from the
+   last 30 days, so it is nearly nothing for someone just back: a player in his
+   first two weeks after a long absence keeps our figure.
+   GW8-18 (ten weeks with FPL's figure on file): regulars' next-week rank
+   .238 -> .277, better in 8 of 10 weeks; MAE 1.884 -> 1.854; weeks 2-5 rank
+   .198 -> .213; regulars back from 4+ weeks out 2.35 predicted, 2.35 scored. */
+const EP={w:0.25,carry:0.5,min:0.5,max:2,back:2,need:200};
+function blendFpl(players,next){
+  const L=S.fplLive&&S.fplLive.players;if(!L)return;
+  const ours=p=>{const q=p.gw[next];return q&&!q.blank&&p.avail>0&&q.pts>=0.05?q.pts:0;};
+  const on=players.filter(p=>ours(p)>0&&L[p.id]&&L[p.id].ep!=null);
+  const a=on.reduce((s,p)=>s+ours(p),0),b=on.reduce((s,p)=>s+num(L[p.id].ep),0);
+  if(on.length<EP.need||!(b>0))return;
+  on.forEach(p=>{
+    const back=(S.longBack||{})[p.id];if(back!=null&&back<EP.back)return;
+    const q=(1-EP.w)+EP.w*num(L[p.id].ep)*(a/b)/ours(p),later=Math.pow(clamp(q,EP.min,EP.max),EP.carry);
+    p.fplShift=q;
+    for(let w=next;w<=38;w++){const g=p.gw[w];if(g&&!g.blank)g.pts*=w===next?q:later;}});
+}
 /* INJ_HIST (23-24 Nov 2026, Andy: "only for injury-prone players"). Regulars
    FPL had flagged injured or doubtful in 20%+ of their gameweeks scored 0.77
    of their projection next week and ~0.55-0.80 every week after; rarely
@@ -1653,14 +1678,16 @@ function flaggedShare(rows){
 }
 /* gameweeks each player has lost this season in absences of SPELL.long or more:
    no minutes while flagged, or in the week straight after a flag. Rows in gameweek
-   order; their minutes are season totals. */
-function longAbsences(rows){
+   order; their minutes are season totals. With back, the gameweeks since the last
+   such absence instead. */
+function longAbsences(rows,back){
   const by={},out={};rows.forEach(s=>{(by[s.id]=by[s.id]||[]).push(s);});
   Object.entries(by).forEach(([id,r])=>{
-    let run=0,sum=0;const end=()=>{if(run>=SPELL.long)sum+=run;run=0;};
+    let run=0,sum=0,since=null;const end=()=>{if(run>=SPELL.long)sum+=run;run=0;};
     r.forEach((s,i)=>{const pv=r[i-1],played=num(s.minutes)-(pv?num(pv.minutes):0);
-      if(played<=0&&(["i","d","s"].includes(s.status)||(pv&&["i","d"].includes(pv.status))))run++;else end();});
-    end();if(sum)out[Math.round(num(id))]=sum;});
+      if(played<=0&&(["i","d","s"].includes(s.status)||(pv&&["i","d"].includes(pv.status)))){run++;if(run>=SPELL.long)since=0;}
+      else{end();if(since!=null)since++;}});
+    end();if(sum)out[Math.round(num(id))]=back?since:sum;});
   return out;
 }
 function injFactor(code,k){
@@ -2229,7 +2256,7 @@ function buildModel(){
       if(e===S.model.next.id)p.rawPts=rawTot;
       /* FPL's own ep_next only exists for the next gameweek. Blending it into
          GW1 alone made that week sit ~0.45 below every later week — a step that
-         is an artefact of the data, not the fixtures. Left out entirely. */
+         is an artefact of the data, not the fixtures. Left out here; see EP. */
       p.gw[e]={pts:Math.max(0,tot*appearFactor(mE)),fixtures:fx,blank:false,csPs,card:cardAdj,
         pPlay:clamp(availE,0,1)*appearShare(mE)*Math.min(1,fx.length)};
     }
@@ -2266,6 +2293,7 @@ function buildModel(){
   /* the xFPL curve, last, on the figure it was fitted on; then injury history */
   players.forEach(p=>{for(let w=nextEv.id;w<=38;w++){const q=p.gw[w];
     if(q&&!q.blank)q.pts=curvePts(q.pts,p.pos,(q.fixtures||[]).length)*injFactor(p.code,w-nextEv.id);}});
+  blendFpl(players,nextEv.id);
   /* A club can only field so many players in a position. Where the projected
      minutes across a club's midfield or defence add up to far more than the
      eleven shirts allow, somebody is going to be rotated — and last season's
