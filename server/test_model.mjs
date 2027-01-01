@@ -312,10 +312,18 @@ function computeModel(R, o = {}) {
   const codeOf = {}; R.lp.forEach(r => codeOf["last|" + Math.round(N(r.player_id))] = String(r.player_code));
   R.plist.forEach(r => codeOf["now|" + Math.round(N(r.player_id))] = String(r.player_code));
   /* injury history (INJ, 23 Nov 2026): share of his rows flagged i/d above 12%, both seasons, 'u' rows out */
-  const injN = {}; const injAdd = (c, st) => { if (!c || !st || st === "u") return; const h = injN[c] = injN[c] || [0, 0]; h[0]++; if (st === "i" || st === "d") h[1]++; };
-  R.lstat.forEach(s => injAdd(lastCode[String(Math.round(N(s.id)))], s.status));
-  R.pstat.forEach(s => injAdd(codeOf["now|" + Math.round(N(s.id))], s.status));
-  const injX = c => { const h = injN[c]; return h && h[0] >= 5 ? Math.max(0, h[1] / h[0] - 0.12) : 0; };
+  /* 1 Jan 2027: each spell (flagged weeks in a row, within a season) counts 3 weeks at most */
+  const byGw = (a, b) => N(a.gw) - N(b.gw), inj = {};
+  const injAdd = (c, st, yr) => { if (c && st && st !== "u") (inj[c] = inj[c] || { now: "", last: "" })[yr] += "id".includes(st) ? "x" : "."; };
+  R.lstat.slice().sort(byGw).forEach(s => injAdd(lastCode[String(Math.round(N(s.id)))], s.status, "last"));
+  pstat.forEach(s => injAdd(codeOf["now|" + Math.round(N(s.id))], s.status, "now"));
+  const injX = c => { const h = inj[c]; if (!h || h.now.length + h.last.length < 5) return 0;
+    const t = (h.last + "|" + h.now).replace(/x{4,}/g, "xxx").replace("|", ""); return Math.max(0, t.split("x").length - 1 > 0 ? (t.match(/x/g).length / t.length) - 0.12 : 0); };
+  /* ... and weeks lost in an absence of 4+ gameweeks count a quarter in his minutes */
+  const weeksLost = {}; { const g = {}; pstat.forEach(s => (g[Math.round(N(s.id))] = g[Math.round(N(s.id))] || []).push(s));
+    for (const id in g) { const t = g[id].map((s, i) => { const b = g[id][i - 1]; if (N(s.minutes) > (b ? N(b.minutes) : 0)) return ".";
+        return ["i", "d", "s"].includes(s.status) || (b && ["i", "d"].includes(b.status)) ? "x" : "."; }).join("");
+      weeksLost[id] = (t.match(/x{4,}/g) || []).join("").length; } }
   const hist = {};
   for (const [tag, M, P] of [["last", R.mLast, R.pmLast], ["now", R.mNow, R.pmNow]]) for (let gw = 1; gw <= 38; gw++) {
     const prem = new Set(M[gw - 1].filter(m => isPrem(m.match_id)).map(m => String(m.match_id)));
@@ -398,7 +406,7 @@ function computeModel(R, o = {}) {
       if (appMins != null) { const w = cl((nApps - 2) / 8, 0, 1); xm = xm * (1 - w) + appMins * w; p.path = "blend"; }
       const gwP = gwPlayed + (C13 && p.team && clubLive.has(p.team.code) ? 1 : 0);
       p.gwP = gwP;
-      if (gwP >= 1) { const w = cl(gwP / 4, 0, 1); xm = xm * (1 - w) + cl(p.mins / gwP, 0, 90) * w; }
+      if (gwP >= 1) { const w = cl(gwP / 4, 0, 1); xm = xm * (1 - w) + cl(p.mins / Math.max(1, gwP - 0.75 * weeksLost[p.id]), 0, 90) * w; }
     }
     p.role = xm;
 
