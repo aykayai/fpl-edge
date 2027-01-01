@@ -38,7 +38,7 @@ Checks: new gate checks for `/api/health`:
 - each rule's stale case is named;
 - a stopped refresh loop gives 503.
 
-No existing check changes.
+One existing check changed, with his yes (1 Jan 2027, "Yes, add it"): the pages suite's invented "everything fresh" status now says no late feeds, because it copied the frozen test state's weeks-old list. Two new pages checks: a late feed turns its Status row red, and its hover says why.
 
 Opportunities and gaps:
 - The server's ssh address is written in `scripts/fetch-tv.mjs`, in this public repository. Remove it and read it from the environment (small; the address is already public in history).
