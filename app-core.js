@@ -281,7 +281,7 @@ function applyHash(){
   if(t&&t!==S.tab){closePops();S.tab=t;return true;}
   return false;
 }
-const APP_VERSION="14.22.1";
+const APP_VERSION="14.23.0";
 /* The Convergence mark (25 Nov 2026, Andy): three blades meeting at one point,
    in the UI green. Source and every size: design/brand/. */
 const LOGO=`<svg width="40" height="40" viewBox="0 0 40 40" style="flex:none" role="img" aria-label="FPL Signals"><g transform="translate(0.80 3.68) scale(0.19200)"><polygon points="56,6 100,6 198,84 148,79" fill="#2DDC87"/><polygon points="30,61 198,86 12,103" fill="#2DDC87"/><polygon points="0,164 58,164 192,92 114,99" fill="#2DDC87"/></g></svg>`;
@@ -686,10 +686,11 @@ async function loadAll(force,opts){
     /* Injury history (INJ_HIST): the share of his gameweeks FPL flagged him injured
        or doubtful, last season and this, while he was at a club ('u' = gone) */
     const injN={};
-    const injAdd=(code,st)=>{if(!code||!st||st==="u")return;const h=injN[code]=injN[code]||[0,0];h[0]++;if(st==="i"||st==="d")h[1]++;};
-    lastStats.forEach(s=>injAdd(lastIdToCode[String(Math.round(num(s.id)))],s.status));
-    pstats.forEach(s=>{const p=byId[s.id];if(p)injAdd(String(p.code),s.status);});
-    S.injExcess=Object.fromEntries(Object.entries(injN).map(([c,[n,f]])=>[c,n>=5?Math.max(0,f/n-INJ_HIST.t):0]));
+    const injAdd=(code,st,season)=>{if(!code||!st||st==="u")return;(injN[code]=injN[code]||[]).push([season,st==="i"||st==="d"]);};
+    lastStats.forEach(s=>injAdd(lastIdToCode[String(Math.round(num(s.id)))],s.status,0));
+    pstats.forEach(s=>{const p=byId[s.id];if(p)injAdd(String(p.code),s.status,1);});
+    S.injExcess=Object.fromEntries(Object.entries(injN).map(([c,r])=>[c,r.length>=5?Math.max(0,flaggedShare(r)-INJ_HIST.t):0]));
+    S.longOut=longAbsences(pstats);
 
     /* last season's team goals for and against — the base for the ratings */
     const lt={};const tstat={};
@@ -1627,6 +1628,38 @@ const CURVE={k:0.625,c:{1:1.85,2:1.78,3:1.67,4:1.98}};
    .171 -> .187, top 50 4.24 -> 4.26; flagged 35%+ no longer over-corrected
    (a growing factor had them at 1.27-1.79 of projection). */
 const INJ_HIST={t:0.12,cap:0.12,a:0.6,b:2.5};
+/* SPELL (1 Jan 2027, Andy: returning players are far too low). One long injury
+   was counted twice: its weeks were zeros in his minutes per gameweek, and
+   they alone made him injury-prone. Joao Pedro, 86 minutes a game before seven
+   weeks out, was given 35 minutes and 2.7 points when fit again.
+   - Minutes: a week missed in an absence of 4+ gameweeks counts a quarter.
+     22 regulars back from one (GW8-18) played 56 minutes; 41 before, 60 now.
+   - Injury history: one absence counts 3 weeks at most. Other injury-prone
+     regulars, weeks 2-5 on GW11-18 (not fitted on): 2.47 -> 2.89, scored 2.82.
+   Long-absence returners' next week 1.86 -> 2.46, scored 2.47; everyone's MAE
+   1.889 -> 1.899 (flat), weeks 2-5 rank .202 -> .213. */
+const SPELL={long:4,w:0.25,cap:3};
+/* rows [season, flagged] in order: the flagged share with each spell capped */
+function flaggedShare(rows){
+  let n=0,f=0,run=0;
+  rows.forEach(([season,hurt],i)=>{
+    if(!hurt){run=0;n++;return;}
+    run=i&&rows[i-1][1]&&rows[i-1][0]===season?run+1:1;
+    if(run<=SPELL.cap){n++;f++;}});
+  return n?f/n:0;
+}
+/* gameweeks each player has lost this season in absences of SPELL.long or more:
+   no minutes while flagged, or in the week straight after a flag. Rows in gameweek
+   order; their minutes are season totals. */
+function longAbsences(rows){
+  const by={},out={};rows.forEach(s=>{(by[s.id]=by[s.id]||[]).push(s);});
+  Object.entries(by).forEach(([id,r])=>{
+    let run=0,sum=0;const end=()=>{if(run>=SPELL.long)sum+=run;run=0;};
+    r.forEach((s,i)=>{const pv=r[i-1],played=num(s.minutes)-(pv?num(pv.minutes):0);
+      if(played<=0&&(["i","d","s"].includes(s.status)||(pv&&["i","d"].includes(pv.status))))run++;else end();});
+    end();if(sum)out[Math.round(num(id))]=sum;});
+  return out;
+}
 function injFactor(code,k){
   const x=Math.min(INJ_HIST.cap,(S.injExcess||{})[String(code||"")]||0);
   return x>0?Math.exp(-(INJ_HIST.a+(k>=1?INJ_HIST.b:0))*x):1;
@@ -1879,7 +1912,9 @@ function buildModel(){
       const gwP=gwPlayed+(team&&clubLive[team.id]?1:0);
       if(gwP>=1&&(mins>0||MINS_RAMP_ZERO)){
         const w=clamp(gwP/MINS_RAMP_GW,0,1);
-        xMins=xMins*(1-w)+clamp(mins/gwP,0,90)*w;
+        /* SPELL: weeks lost to a long absence count a quarter */
+        const wks=Math.max(1,gwP-(1-SPELL.w)*((S.longOut||{})[p.id]||0));
+        xMins=xMins*(1-w)+clamp(mins/wks,0,90)*w;
         minsSrc=w>=1?"this season":"this season (blend)";
       }
     }

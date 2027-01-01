@@ -81,7 +81,7 @@ try {
   w.AbortController = AbortController; w.setTimeout = setTimeout; w.clearTimeout = clearTimeout; w.scrollTo = () => {};
   w.setInterval = () => 0; w.console = { log() {}, warn() {}, error() {} };
   for (const f of FILES) vm.runInContext(readFileSync(join(ROOT, f), "utf8"), ctx, { filename: f });
-  vm.runInContext(`window.__g={get S(){return S},render,act,sellPrice,applySwap,planBank,hitCost,planFT,transfersIn,
+  vm.runInContext(`window.__g={get S(){return S},longAbsences,flaggedShare,render,act,sellPrice,applySwap,planBank,hitCost,planFT,transfersIn,
     weekPts,bestCombo,chipRuleBreak,freeTransfers,squadPlayers,startingXI,chipPlayed,VG,
     teamScore,chipCurve,chipTeam,teamRating,effectiveSquadIds,chipPlans,ftPath,chipWeighted,chipPlayer,legalBestXI,cmpSide,filtered,
     flagNow,flagTitle,startChance,newsDown,statusState,dsTile,dsChips,dsFace,hz4HTML,hzWeeks,lastNextHTML,applyHash,planWeeks,transferLog,capRecord,hPts,rankMilestones,teamRating,lkCalc,lkRankAt,lkTotalAt,ywSim,fieldEO10k,weekPtsFor,
@@ -1029,6 +1029,20 @@ try {
   const selfs = (combo && combo.picks || []).filter(m => m.inn.id === m.out.id || outIds.includes(m.inn.id));
   const nil = (combo && combo.picks || []).filter(m => !(m.gain > 0.05));
   check(combo && selfs.length === 0 && nil.length === 0, "F60 best combination has no self-swap and no zero-gain move", `self ${selfs.length} nil ${nil.length}`);
+
+  /* 1 Jan 2027, returning players: one long injury must not count against a
+     player twice. Invented rows: minutes are season totals, as the dataset has them. */
+  {
+    const rows = (id, mins, st) => { let t = 0; return mins.map((m, i) => ({ id: String(id), gw: String(i + 1), minutes: String(t += m), status: st[i] })); };
+    const lost = (mins, st) => g.longAbsences(rows(7, mins, [...st]))[7] || 0;
+    check(lost([90, 90, 90, 0, 0, 0, 0, 0, 60, 90], "aaaiiiiiaa") === 5, "Returning: five gameweeks out injured are five weeks lost", lost([90, 90, 90, 0, 0, 0, 0, 0, 60, 90], "aaaiiiiiaa"));
+    check(lost([90, 90, 0, 0, 0, 90, 90], "aaiiiaa") === 0, "Returning: three weeks out is a short absence and changes nothing");
+    check(lost([90, 0, 0, 0, 0, 0, 0, 90], "aaaaaaaa") === 0, "Returning: a fit player left on the bench has lost no weeks");
+    const sh = (...r) => g.flaggedShare(r.flatMap(([yr, t]) => [...t].map(c => [yr, c === "x"])));
+    check(Math.abs(sh([0, ".".repeat(38)], [1, "....xxxxxxxx......"]) - 3 / 51) < 1e-9, "Returning: one eight-week injury counts as three flagged weeks", sh([0, ".".repeat(38)], [1, "....xxxxxxxx......"]));
+    check(Math.abs(sh([1, "xx...xx...xx...xx."]) - 8 / 18) < 1e-9, "Returning: four separate injuries still mark him injury-prone", sh([1, "xx...xx...xx...xx."]));
+    check(Math.abs(sh([0, "...xxx"], [1, "xxx..."]) - 0.5) < 1e-9, "Returning: an injury either side of the summer is two spells");
+  }
 } catch (e) {
   fail++; console.log("FAIL  run aborted -- " + (e && e.stack || e));
 } finally {
