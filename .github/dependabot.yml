@@ -1,0 +1,14 @@
+# Own checks (Andy, 1 Jan 2027): weekly pull requests for a newer base image
+# (Node 24 only, no jump to a new major) and for the pinned GitHub actions.
+# Andy merges them; nothing updates itself.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: "/"
+    schedule: { interval: weekly, day: sunday }
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly, day: sunday }

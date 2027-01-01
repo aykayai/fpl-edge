@@ -156,9 +156,18 @@ try {
     const keep = S.status, now = new Date().toISOString();
     S.status = { ...(keep || {}), dataset: { committedAt: now, lastError: "test" }, fpl: { fetchedAt: now, liveFetchedAt: now }, feeds: { lastOk: now },
       news: { fetchedAt: now, perSource: { A: { ok: true, fetchedAt: now }, B: { ok: true, fetchedAt: now } } }, odds: { state: "fail", fetchedAt: now },
-      tv: { fetchedAt: now }, snapshots: { result: { at: now, ok: true } }, field: { builtAt: now } };
+      tv: { fetchedAt: now }, snapshots: { result: { at: now, ok: true } }, field: { builtAt: now },
+      /* "everything fresh": the server's late list is empty too (Andy, 1 Jan
+         2027: "Yes, add it"; the copied frozen status carries weeks-old ones) */
+      late: [] };
     g.render();
     srcCheck("with the dataset in error and the odds failed", 8, 10);
+    /* a feed the server names as late turns its row red, with why (1 Jan 2027) */
+    S.status = { ...S.status, late: [{ feed: "tv", label: "TV channels", since: now, why: "not pushed from the PC for over 9 days" }] };
+    g.render();
+    srcCheck("with the TV listings also named late by the server", 7, 10);
+    { const row = [...doc.querySelectorAll("#r-stsrc .ax-s")].find(r => /TV channels/.test(r.textContent));
+      check(!!row && /Late: not pushed/.test(row.getAttribute("title") || ""), "Status: a late row's hover says why", row && row.getAttribute("title")); }
     S.status = keep; g.render();
   }
 

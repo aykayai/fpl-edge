@@ -40,6 +40,8 @@ export async function fetchBootstrap(reason) {
     const cur = events.find(e => e.is_current);
     state.nextDeadline = next?.deadline_time || null;
     state.gw = next?.id ?? null;
+    /* 1 Jan 2027: when the current week changed, for the field sample's late rule */
+    if ((cur?.id ?? null) !== state.currentGw) state.currentSince = new Date().toISOString();
     state.currentGw = cur?.id ?? null;
     state.fetchedAt = new Date().toISOString();
     state.lastError = null;
@@ -131,6 +133,8 @@ export function fplStatus() {
     ageMinutes: state.fetchedAt ? Math.round((Date.now() - Date.parse(state.fetchedAt)) / 60000) : null,
     nextDeadline: state.nextDeadline,
     gw: state.gw,
+    currentGw: state.currentGw ?? null,
+    currentSince: state.currentSince || null,
     liveFetchedAt: state.liveFetchedAt,
     error: state.lastError
   };
