@@ -81,7 +81,7 @@ try {
   w.AbortController = AbortController; w.setTimeout = setTimeout; w.clearTimeout = clearTimeout; w.scrollTo = () => {};
   w.setInterval = () => 0; w.console = { log() {}, warn() {}, error() {} };
   for (const f of FILES) vm.runInContext(readFileSync(join(ROOT, f), "utf8"), ctx, { filename: f });
-  vm.runInContext(`window.__g={get S(){return S},longAbsences,flaggedShare,parseCSV,blendFpl,render,act,sellPrice,applySwap,planBank,hitCost,planFT,transfersIn,
+  vm.runInContext(`window.__g={get S(){return S},longAbsences,flaggedShare,recentMinutes,parseCSV,blendFpl,render,act,sellPrice,applySwap,planBank,hitCost,planFT,transfersIn,
     weekPts,bestCombo,chipRuleBreak,freeTransfers,squadPlayers,startingXI,chipPlayed,VG,
     teamScore,chipCurve,chipTeam,teamRating,effectiveSquadIds,chipPlans,ftPath,chipWeighted,chipPlayer,legalBestXI,cmpSide,filtered,
     flagNow,flagTitle,startChance,newsDown,statusState,dsTile,dsChips,dsFace,hz4HTML,hzWeeks,lastNextHTML,applyHash,planWeeks,transferLog,capRecord,hPts,rankMilestones,teamRating,lkCalc,lkRankAt,lkTotalAt,ywSim,fieldEO10k,weekPtsFor,
@@ -1029,6 +1029,17 @@ try {
   const selfs = (combo && combo.picks || []).filter(m => m.inn.id === m.out.id || outIds.includes(m.inn.id));
   const nil = (combo && combo.picks || []).filter(m => !(m.gain > 0.05));
   check(combo && selfs.length === 0 && nil.length === 0, "F60 best combination has no self-swap and no zero-gain move", `self ${selfs.length} nil ${nil.length}`);
+
+  /* 1 Jan 2027: his last five fit gameweeks, in minutes a match, count for half */
+  {
+    const rows = (mins, st) => { let t = 0; return mins.map((m, i) => ({ gw: String(i + 1), minutes: String(t += m), status: st ? st[i] : "a" })); };
+    const one = () => 1, near = (a, b) => a != null && Math.abs(a - b) < 1e-9;
+    check(near(g.recentMinutes(rows([90, 90, 90, 90, 90, 90, 20, 0, 0, 10, 0]), one), 6), "Recent minutes: a regular who has lost his place is judged on his last five weeks");
+    check(near(g.recentMinutes(rows([90, 90, 90, 0, 0, 0, 0, 0, 90, 90], "aaaiiiiiaa"), one), 90), "Recent minutes: weeks out injured are skipped, not counted as zero");
+    check(near(g.recentMinutes(rows([90, 90, 90, 0, 90, 90]), w => w === 4 ? 0 : 1), 90), "Recent minutes: a blank gameweek is skipped");
+    check(near(g.recentMinutes(rows([80, 80, 80, 80, 160]), w => w === 5 ? 2 : 1), 80), "Recent minutes: a double counts a match at a time");
+    check(g.recentMinutes(rows([90]), one) === null && g.recentMinutes(undefined, one) === null, "Recent minutes: one week, or none, is not enough to go on");
+  }
 
   /* 1 Jan 2027: a quarter of FPL's own expected points. 300 invented players on
      4 points a week each; FPL has half of them at 6 and half at 2. */

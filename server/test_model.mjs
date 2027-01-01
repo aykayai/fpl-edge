@@ -320,6 +320,7 @@ function computeModel(R, o = {}) {
   const injX = c => { const h = inj[c]; if (!h || h.now.length + h.last.length < 5) return 0;
     const t = (h.last + "|" + h.now).replace(/x{4,}/g, "xxx").replace("|", ""); return Math.max(0, t.split("x").length - 1 > 0 ? (t.match(/x/g).length / t.length) - 0.12 : 0); };
   /* ... and weeks lost in an absence of 4+ gameweeks count a quarter in his minutes */
+  const clubGames = (t, gw) => fx.filter(f => f.e === gw && (f.h === t || f.a === t)).length;
   const weeksLost = {}, justBack = {}; { const g = {}; pstat.forEach(s => (g[Math.round(N(s.id))] = g[Math.round(N(s.id))] || []).push(s));
     for (const id in g) { const t = g[id].map((s, i) => { const b = g[id][i - 1]; if (N(s.minutes) > (b ? N(b.minutes) : 0)) return ".";
         return ["i", "d", "s"].includes(s.status) || (b && ["i", "d"].includes(b.status)) ? "x" : "."; }).join("");
@@ -409,6 +410,13 @@ function computeModel(R, o = {}) {
       p.gwP = gwP;
       if (gwP >= 1) { const w = cl(gwP / 4, 0, 1); xm = xm * (1 - w) + cl(p.mins / Math.max(1, gwP - 0.75 * weeksLost[p.id]), 0, 90) * w; }
     }
+    /* half his last five fit gameweeks, in minutes a match: weeks his club played, leaving out
+       those he missed flagged; two at least (1 Jan 2027) */
+    { const mine = pstat.filter(s => Math.round(N(s.id)) === p.id), wk = mine.map((s, i) => { const b = mine[i - 1], gw = Math.round(N(s.gw));
+        const games = events.some(e => e.id === gw && e.finished) ? clubGames(p.team, gw) : 0, m = N(s.minutes) - (b ? N(b.minutes) : 0);
+        const out = m <= 0 && (["i", "d", "s"].includes(s.status) || (b && ["i", "d"].includes(b.status)));
+        return games && !out ? cl(m / games, 0, 90) : null; }).filter(x => x != null).slice(-5);
+      if (wk.length >= 2) xm = 0.5 * xm + 0.5 * wk.reduce((a, x) => a + x, 0) / wk.length; }
     p.role = xm;
 
     /* per-90 rates: this season shrunk by minutes/(minutes+450) toward a

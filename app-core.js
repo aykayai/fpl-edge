@@ -693,6 +693,7 @@ async function loadAll(force,opts){
       (s.status_weeks?[...s.status_weeks]:[s.status]).forEach(st=>injAdd(c,st,0));});
     pstats.forEach(s=>{const p=byId[s.id];if(p)injAdd(String(p.code),s.status,1);});
     S.injExcess=Object.fromEntries(Object.entries(injN).map(([c,r])=>[c,r.length>=5?Math.max(0,flaggedShare(r)-INJ_HIST.t):0]));
+    S.wkRows={};pstats.forEach(s=>{const k=Math.round(num(s.id));(S.wkRows[k]=S.wkRows[k]||[]).push(s);});
     S.longOut=longAbsences(pstats);S.longBack=longAbsences(pstats,true);
 
     /* last season's team goals for and against — the base for the ratings */
@@ -1667,6 +1668,24 @@ const INJ_HIST={t:0.12,cap:0.12,a:0.6,b:2.5};
    Long-absence returners' next week 1.86 -> 2.46, scored 2.47; everyone's MAE
    1.889 -> 1.899 (flat), weeks 2-5 rank .202 -> .213. */
 const SPELL={long:4,w:0.25,cap:3};
+/* RECENT (1 Jan 2027, Andy: build it). Expected minutes barely noticed a regular
+   losing his place: with 10+ appearances only the games he played counted, so he
+   was still given 49 minutes and played 27. His last five fit gameweeks now count
+   for half. Fit = not a flagged week without minutes, and his club had a match.
+   GW1-18: next-week MAE 1.882 -> 1.853, regulars' rank .279 -> .289 (se .004);
+   weeks 2-5 1.929 -> 1.907, .213 -> .226 (se .0025). */
+const RECENT={w:0.5,n:5,min:2};
+/* rows: his gameweek rows in order, minutes as season totals. matches(gw): how many
+   his club has played in that finished gameweek. Minutes a match, or null. */
+function recentMinutes(rows,matches){
+  let sum=0,c=0;
+  for(let i=(rows||[]).length-1;i>=0&&c<RECENT.n;i--){
+    const s=rows[i],pv=rows[i-1],n=matches(Math.round(num(s.gw)));if(!n)continue;
+    const m=num(s.minutes)-(pv?num(pv.minutes):0);
+    if(m<=0&&(["i","d","s"].includes(s.status)||(pv&&["i","d"].includes(pv.status))))continue;
+    sum+=clamp(m/n,0,90);c++;}
+  return c>=RECENT.min?sum/c:null;
+}
 /* rows [season, flagged] in order: the flagged share with each spell capped */
 function flaggedShare(rows){
   let n=0,f=0,run=0;
@@ -1761,6 +1780,10 @@ function buildModel(){
 
   const byEv={};S.fixtures.forEach(f=>{f.ht=anyTeam(f.h);f.at=anyTeam(f.a);
     (byEv[f.event]=byEv[f.event]||[]).push(f);});
+  /* RECENT: a club's matches in a finished gameweek (none in a blank; a week still
+     in play waits, as the dataset's minutes can lag its results) */
+  const doneGw=new Set(evs.filter(e=>e.finished).map(e=>e.id));
+  const matchesIn=(team,gw)=>doneGw.has(gw)?(byEv[gw]||[]).filter(f=>f.ht===team||f.at===team).length:0;
   /* C13: clubs whose match in a week still in play has finished */
   const liveIds=new Set(evs.filter(e=>!e.finished&&e.id<nextEv.id).map(e=>e.id)),clubLive={};
   S.fixtures.forEach(f=>{if(liveIds.has(f.event)&&f.finished){if(f.ht)clubLive[f.ht.id]=1;if(f.at)clubLive[f.at.id]=1;}});
@@ -1948,6 +1971,8 @@ function buildModel(){
         minsSrc=w>=1?"this season":"this season (blend)";
       }
     }
+    const late=recentMinutes((S.wkRows||{})[p.id],gw=>team?matchesIn(team,gw):0);
+    if(late!=null)xMins=xMins*(1-RECENT.w)+late*RECENT.w;
     /* D9: the normal role, before any flag. The flag is applied once, to the
        points of the week it is about, so a return date can bring him back. */
     const roleMins=xMins;
