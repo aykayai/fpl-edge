@@ -44,7 +44,7 @@ Opportunities and gaps:
 - The server's ssh address is written in `scripts/fetch-tv.mjs`, in this public repository. Remove it and read it from the environment (small; the address is already public in history).
 - The server has no `~/fpl-live-commit`, so the release script falls back to main. Record it at this release (tiny).
 - Premier Injuries and Ben Crellin are failing today; the new feed check will name them. Fixing them is separate.
-- There are 16 worktrees and 83 remote branches. The audit lists the merged ones to delete, for your yes.
+- 80 remote branches were already merged into main. Deleted at his word, 1 Jan 2027: "delete the merged branches too". 16 worktrees remain beside the checkout.
 - `tnFeed` and `tnStories` have been unused since Team News Latest; this change removes them.
 - The Status page's Field sample row never showed a time (it read the wrong field); now it does.
 - The content policy still allows inline scripts, because the pages use inline `onclick`; Jeevs removed its own in #525. Offered, larger.

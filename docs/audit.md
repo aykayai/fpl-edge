@@ -39,7 +39,7 @@ This repository is public. Write `$SERVER` for the server, never its address or 
   - The headers are in place: nosniff, no-referrer, frame DENY, permissions, and a content policy. That policy still allows inline scripts (`'unsafe-inline'`) because the pages use inline `onclick` handlers. Jeevs removed its own in #525. Doing the same here is a larger job, offered to Andy.
 - **Tidy-up:**
   - `tnFeed` and `tnStories` were unused since Team News Latest; both were removed.
-  - 80 remote branches are merged into main and 2 are not. Deleting the merged ones waits for Andy's yes.
+  - 80 remote branches were merged into main. All 80 were deleted at Andy's word ("delete the merged branches too"), and their last commits were kept on the laptop so any of them can be put back. 2 unmerged branches are left.
   - 16 worktrees sit beside the checkout.
   - The server had no `~/fpl-live-commit` until this release.
 - **The Scout:** $0.65 in November (48 questions), $0.42 in December (32), against a $10 cap.
