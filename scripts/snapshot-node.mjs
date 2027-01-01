@@ -84,7 +84,9 @@ async function main() {
      Status page can set the model against FPL on identical players */
   let fplEp = null;
   try {
-    const fp = await (await fetch(new URL("/api/fpl-players", BASE))).json();
+    /* the model's own copy: a second fetch here, after seconds of solid work, met
+       a connection the server had closed (GW13's figures were lost to it) */
+    const fp = get("S.fplLive") || await (await fetch(new URL("/api/fpl-players", BASE), { headers: { Connection: "close" } })).json();
     fplEp = {};
     Object.entries(fp.players || {}).forEach(([id, x]) => { if (x && x.ep != null) fplEp[id] = x.ep; });
     if (!Object.keys(fplEp).length) fplEp = null;
@@ -117,6 +119,7 @@ async function main() {
     appVersion: get("APP_VERSION"),
     gwPlayed: get("S.model.gwPlayed"),
     oddsUsed: !!get("S.oddsTeams"),
+    fplBlended: get("S.model.players.filter(p=>p.fplShift!=null).length"),
     propPlayers: get(`Object.keys(S.propMarket||{}).filter(id=>S.propMarket[id][${g}]).length`),
     propWeight: get("typeof PROP_W!=='undefined'?PROP_W:0"),
     learning: get("typeof LEARN_APPLY!=='undefined'&&LEARN_APPLY"),
