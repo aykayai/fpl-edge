@@ -24,6 +24,15 @@ This repository is public. Write `$SERVER` for the server, never its address or 
    - Files on the server left over from dropped files.
 5. **The Scout's cost.** The month's spend under `fpl:` in Jeevs' usage log (a read-only cipher read), against its $10 cap.
 6. **Open work.** Open pull requests, branches not merged, and claims on the server (`~/jeevs-claims/fpl-*`) older than a day.
+7. **Review and upgrade the FPL models** (Andy, 1 Jan 2027: "in the monthly audit, review and upgrade the FPL models"). Each month, against the gameweeks finished since the last run:
+   - **Accuracy:** average error per player, bias, and how well each week's top picks were ranked, overall and by position. Compare against FPL's own prediction and against last month.
+   - **Groups that drift:** returning players, injury-prone players, rotation risks, new signings, double and blank weeks, and weeks further out. Any group predicted off its scores by more than 10% is a candidate.
+   - **Each part's worth:** the fixture ratings, the odds terms (booking, clean sheet, haul), the minutes model and the signals' hit rates. A part that no longer earns its place is offered for removal.
+   - **New ideas:** data now held but unused, and what the best FPL models do that this one does not.
+   - **Upgrades:**
+     - Each fix is backtested on past gameweeks, then offered to Andy with its before and after figures and the group it helps. It is never built quietly: a projection change is a maths change on the card.
+     - With his yes, each fix goes through the change process, with a "Figures move:" line.
+     - The deadline snapshots (`/state/snapshots`) and the rig the Models chat used on 1 Jan 2027 are the evidence.
 
 ## 1 January 2027 (first run, v14.23.0)
 
@@ -43,6 +52,7 @@ This repository is public. Write `$SERVER` for the server, never its address or 
   - 16 worktrees sit beside the checkout.
   - The server had no `~/fpl-live-commit` until this release.
 - **The Scout:** $0.65 in November (48 questions), $0.42 in December (32), against a $10 cap.
+- **Models:** the Models chat reviewed the model after GW18 on 1 Jan 2027. Its returning-player fix went live in v14.23.0 to v14.23.2. Its three open questions (the fix, a 25% FPL blend, trimming later weeks) wait for Andy there. From February this review is part of each audit.
 - **Open work:**
   - No open pull requests.
   - The model check-up (returning players) is on its own branch and live as v14.23.0, with its pull request still to come.
