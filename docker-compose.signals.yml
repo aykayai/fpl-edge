@@ -24,11 +24,12 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    # Own checks (Andy, 1 Jan 2027: "start doing this"). Limits as Fintel
-    # has: memory capped so a runaway cannot starve Jeevs on the same
+    # Own checks (Andy, 1 Jan 2027: "start doing this"). Limits like Fintel's: memory capped so a runaway cannot starve Jeevs on the same
     # server, and the file system read-only (everything it writes is in
     # /state; /tmp is in memory).
-    mem_limit: 1g
+    # 1.5 GB, not Fintel's 1 GB: a deadline snapshot peaked at 774 MB on
+    # 1 Jan 2027, and a feed build can run beside it.
+    mem_limit: 1536m
     pids_limit: 256
     read_only: true
     tmpfs:

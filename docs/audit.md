@@ -10,7 +10,7 @@ This repository is public. Write `$SERVER` for the server, never its address or 
    - `/api/health` on the server says `ok` and lists no late feeds, or the late ones are known.
    - `docker inspect fpl-signals` shows `healthy`.
    - `~/fpl-checks.log` shows no restarts since the last run.
-2. **Speed.** Open the live app at 1536x864 in headless Chrome and time every page, pop-up and the player card. Each redraw should stay under 100 ms and the page should be ready in under 1 s. Also read the container's peak memory (`/sys/fs/cgroup/memory.peak`) against its 1 GB cap.
+2. **Speed.** Open the live app at 1536x864 in headless Chrome and time every page, pop-up and the player card. Each redraw should stay under 100 ms and the page should be ready in under 1 s. Also read the container's peak memory (`/sys/fs/cgroup/memory.peak`) against its 1.5 GB cap.
 3. **Security.**
    - The weekly scan passed, or its findings are handled.
    - Dependabot's pull requests are merged or answered.
@@ -40,7 +40,7 @@ This repository is public. Write `$SERVER` for the server, never its address or 
 - **Speed:**
   - The page was ready in 0.41 s.
   - Page redraws took 5 to 22 ms, pop-ups 31 to 53 ms, the player card 35 ms and Compare 49 ms.
-  - Memory was 656 MB at its peak from 30 Dec to 1 Jan. It was measured again at the deadline snapshot before the 1 GB cap went on.
+  - Memory was 656 MB at its peak from 30 Dec to 1 Jan. A deadline snapshot run on its own peaked at 774 MB, so the cap is 1.5 GB.
 - **Security:**
   - No keys or tokens are in the repository.
   - The server's ssh address was written in `scripts/fetch-tv.mjs`, and this release removes it. It stays in the history; the server accepts only key sign-in.

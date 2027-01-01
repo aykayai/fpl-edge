@@ -9,7 +9,7 @@ Found first: neither GitHub workflow covers any of the five. `test.yml` runs the
 1. **Health check.** A new `/api/health` answers 200 when the server answers and its own refresh loop has run in the last 90 minutes, else 503. The compose file checks it every minute with node (the slim image has no curl). A server script in this repository, run from cron every five minutes, restarts the app after two unhealthy checks in a row, never during a release (`~/fpl-deploy.lock`) and at most once in six hours. This copies the Jeevs watchdog.
    - Reuses: `/api/status` fields; the Jeevs watchdog's rules.
    - New: the endpoint, the healthcheck, `tools/server/checks.sh`, one crontab line.
-2. **Container limits.** A 1 GB memory cap, at most 256 processes, and a read-only file system with a small `/tmp` in memory, as Fintel has. Today it uses 406 MB and writes nothing outside `/state`. Before the cap goes on, I measure the peak during a deadline snapshot.
+2. **Container limits.** A memory cap (1.5 GB, see below), at most 256 processes, and a read-only file system with a small `/tmp` in memory, as Fintel has. Today it uses 406 MB and writes nothing outside `/state`. Measured before the cap went on: a deadline snapshot peaked at 774 MB, so the cap is 1.5 GB (as Jeevs has), not 1 GB, to leave room for a feed build at the same time.
    - Reuses: Fintel's compose settings.
    - New: nothing visible.
 3. **Weekly security scan.** A GitHub workflow every Sunday builds the image and scans it for known security flaws (the app has no npm packages, so the base image and Node are what count). Dependabot also proposes base-image and workflow updates as pull requests for you to merge. If anything serious is found, the run fails.
