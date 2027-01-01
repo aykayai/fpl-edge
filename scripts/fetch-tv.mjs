@@ -8,7 +8,9 @@
 
    Usage:  node fetch-tv.mjs            fetch and push
            node fetch-tv.mjs --dry      fetch and print, push nothing
-   ENV:    TV_SSH   ssh target (default ubuntu@158.101.217.101)
+   ENV:    TV_SSH   ssh target, required (this repository is public, so the
+                    server's address is never written here; the PC's copy
+                    in its own folder sets it)
            TV_WEEKS matchweeks ahead, including the current one (default 6)
 
    Output (/state/tv.json on the server, served at /api/tv):
@@ -18,9 +20,10 @@
 
 import { spawn } from "node:child_process";
 
-const SSH = process.env.TV_SSH || "ubuntu@158.101.217.101";
+const SSH = process.env.TV_SSH || "";
 const WEEKS = Math.max(1, Math.min(10, +process.env.TV_WEEKS || 6));
 const DRY = process.argv.includes("--dry");
+if (!SSH && !DRY) { console.error("set TV_SSH to the server's ssh target"); process.exit(2); }
 const H = { Origin: "https://www.premierleague.com", Referer: "https://www.premierleague.com/", "User-Agent": "Mozilla/5.0" };
 
 async function json(url) {

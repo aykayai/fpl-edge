@@ -1108,18 +1108,21 @@ function stSources(){
   const st=S.status||{},ds=st.dataset||{},fpl=st.fpl||{},feeds=st.feeds||{},odds=st.odds||{},news=st.news||{};
   const per=Object.values(news.perSource||{}),nOk=per.filter(s=>s.ok!==false).length,nDown=newsDown().length;
   const st1=(ok,warn)=>ok?(warn?"amb":"ok"):"bad";
+  /* 1 Jan 2027: the server's own late list (server/lib/health.mjs, the
+     rules the morning alert in Jeevs uses) turns a row red, with why */
+  const late=Array.isArray(st.late)?st.late:[],lateFor=k=>late.filter(x=>x.feed===k||x.feed.startsWith(k+":"));
   return [
-    ["FPL Core Insights",ds.committedAt,st1(!ds.lastError,ds.stale)],
-    ["FPL prices and flags",fpl.fetchedAt,st1(!fpl.error,agoMin(fpl.fetchedAt)>45)],
+    ["FPL Core Insights",ds.committedAt,st1(!ds.lastError,ds.stale),"dataset"],
+    ["FPL prices and flags",fpl.fetchedAt,st1(!fpl.error,agoMin(fpl.fetchedAt)>45),"fpl"],
     ["FPL live",fpl.liveFetchedAt,"ok"],
-    ["Your team and rivals",feeds.lastOk,st1(!feeds.error,!!feeds.warning||agoMin(feeds.lastOk)>45)],
-    [`News · ${per.length||"—"} sources`,news.fetchedAt,st1(true,nDown>0)],
-    [`Odds${odds.state==="nokey"?" · no key":""}`,odds.fetchedAt,st1(odds.state!=="fail",!!odds.error)],
-    ["TV channels",st.tv&&st.tv.fetchedAt,st1(true,agoMin(st.tv&&st.tv.fetchedAt)>8*1440)],
+    ["Your team and rivals",feeds.lastOk,st1(!feeds.error,!!feeds.warning||agoMin(feeds.lastOk)>45),"feeds"],
+    [`News · ${per.length||"—"} sources`,news.fetchedAt,st1(true,nDown>0),"news"],
+    [`Odds${odds.state==="nokey"?" · no key":""}`,odds.fetchedAt,st1(odds.state!=="fail",!!odds.error),"odds"],
+    ["TV channels",st.tv&&st.tv.fetchedAt,st1(true,agoMin(st.tv&&st.tv.fetchedAt)>8*1440),"tv"],
     ["Price predictor",S.fplLive&&S.fplLive.fetchedAt,"ok"],
-    ["Snapshots",st.snapshots&&st.snapshots.result&&st.snapshots.result.at,st1(!(st.snapshots&&st.snapshots.result&&st.snapshots.result.ok===false))],
-    ["Field sample",st.field&&(st.field.builtAt||st.field.at||st.field.lastOk),"ok"]
-  ].map(([n,at,c])=>({n,at,c,okN:nOk}));
+    ["Snapshots",st.snapshots&&st.snapshots.result&&st.snapshots.result.at,st1(!(st.snapshots&&st.snapshots.result&&st.snapshots.result.ok===false)),"snapshots"],
+    ["Field sample",st.field&&st.field.field&&st.field.field.lastOk,"ok","field"]
+  ].map(([n,at,c,k])=>{const l=k?lateFor(k):[];return{n,at,c:l.length?"bad":c,late:l.map(x=>(x.feed.includes(":")?x.label+": ":"")+x.why).join("; "),okN:nOk};});
 }
 /* a panel's body without its own header, for use inside a card */
 const stBody=h=>String(h||"").replace(/^\s*<div class="panel">/,"<div>").replace(/<div class="phead">[\s\S]*?<\/div>/,"");
@@ -1160,7 +1163,7 @@ function statusPageHTML(){
   const pva=T.length?colChart(T.map(r=>"GW"+r.event),[{name:"Predicted",values:T.map(r=>+(+r.predicted).toFixed(1)),color:"rgba(154,154,154,.4)"},{name:"Actual",values:T.map(r=>r.points),color:SG_TONE.mint}],[],{label:"Your predicted and actual points each week",legend:true})
     +`<div class="ds-tiles" style="grid-template-columns:repeat(3,1fr);margin-top:8px">${dsTile("Avg Predicted",(T.reduce((s,r)=>s+(+r.predicted),0)/T.length).toFixed(1),"per week")}${dsTile("Avg Actual",(T.reduce((s,r)=>s+r.points,0)/T.length).toFixed(1),"per week","up")}${dsTile("Beat Prediction",`${T.filter(r=>r.points>r.predicted).length} of ${T.length}`,"weeks")}</div>`
     :sgEmpty("Your weekly predictions appear once the feed has saved them.");
-  const srcList=`<div class="ax-src2">`+src.map(s=>`<div class="ax-s" title="${s.at?esc(s.n+": "+ukWhen(s.at)):esc(s.n+": no time reported")}"><i class="sdot ${s.c}"></i>${esc(s.n)}<em>${s.at?esc(agoText(s.at)):"—"}</em></div>`).join("")+`</div>`;
+  const srcList=`<div class="ax-src2">`+src.map(s=>`<div class="ax-s" title="${esc((s.at?s.n+": "+ukWhen(s.at):s.n+": no time reported")+(s.late?". Late: "+s.late:""))}"><i class="sdot ${s.c}"></i>${esc(s.n)}<em>${s.at?esc(agoText(s.at)):"—"}</em></div>`).join("")+`</div>`;
   const fxBody=fx?`<div class="ds-tiles" style="grid-template-columns:repeat(3,1fr)">${dsTile("Goals Error",fx.err.toFixed(2),"goals per side","up")}${dsTile("Baseline Error",fx.base.toFixed(2),`average ${fx.avg.toFixed(2)} goals`)}${dsTile("Skill",Math.round(fx.skill*100)+"%","vs the average",fx.skill>0?"up":"dn")}${dsTile("Favourite Won",fx.games?Math.round(fx.hit/fx.games*100)+"%":"—",`${fx.hit} of ${fx.games} matches`)}${dsTile("Matches",fx.n,"rated")}${dsTile("Odds Used",`${(S.odds||[]).length}`,"fixtures priced")}</div>`:sgEmpty("Ratings not ready.");
   const P=xfplHTML("parts")||{};
   return `<div class="sgpage stpage"><div class="sx-hdr"><div><div class="cx-kick">Data and model health</div><h1>Status</h1><div class="sx-ctl">${statusChipHTML()}</div></div><div class="nw-figs sx-figs">${figs.join("")}</div></div>

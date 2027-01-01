@@ -107,7 +107,9 @@ grep -q "^Reuses" "$card" && grep -q "^New" "$card" || stop "the card needs a Re
 [ -d "$RIG/node_modules/jsdom" ] || stop "the test rig has no jsdom at $RIG/node_modules"
 git fetch -q origin || stop "could not fetch"
 host=${SERVER#*@}
-if { git diff origin/main...HEAD; git log --format=%B origin/main..HEAD; cat "$card"; } | grep -qF "$host"; then
+# Added lines only (Andy, 1 Jan 2027: "Yes, added lines only"): a change that
+# removes the address passes; one that adds it anywhere still stops.
+if { git diff origin/main...HEAD | grep -E '^\+' | grep -vE '^\+\+\+ '; git log --format=%B origin/main..HEAD; cat "$card"; } | grep -qF "$host"; then
   stop "the server's address is in the change, a commit message or the card: this repository is public"
 fi
 git diff --stat origin/main...HEAD | tail -1

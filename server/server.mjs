@@ -9,7 +9,8 @@
      /                      the app (repo root static files, no-cache)
      /data/insights/<path>  mirrored dataset files
      /data/feeds/*.json     locally built actuals.json / rivals.json
-     /api/status            everything the header chip and footer need
+     /api/status            everything the header chip and footer need, with late
+     /api/health            200 while the scheduler runs, else 503; late feeds
      /api/news              merged sanitised items + per-source status
      /api/player-news       ?ids=1,2  Google News per player, tagged
      /api/flags             FPL flag changes per player (the one flag log)
@@ -21,7 +22,7 @@
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { readFile, stat, mkdir, writeFile, rename } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, dirname, resolve, sep, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG } from "./lib/config.mjs";
@@ -38,6 +39,7 @@ import { finalRowsFile } from "./lib/trim.mjs";
 import { handleMcp, mcpAllowed, scoutModel } from "./lib/scout-mcp.mjs";
 import { ask as scoutAsk, history as scoutHistory, newThread as scoutNew, ready as scoutReady } from "./lib/scout-ask.mjs";
 import { recordInjuries, flagsPayload } from "./lib/scout-news.mjs";
+import { lateFeeds, serverHealth } from "./lib/health.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -199,20 +201,19 @@ async function handle(req, res) {
 
   try {
     if (path === "/api/status") {
-      const ds = datasetStatus();
-      ds.gw = await datasetGW();
-      const feeds = await feedsStatus();
-      sendJson(res, method, 200, {
-        now: new Date().toISOString(),
-        dataset: ds,
-        fpl: fplStatus(),
-        feeds,
-        news: newsStatus(),
-        odds: oddsStatus(),
-        snapshots: snapshotStatus(),
-        field: fieldStatus(),
-        tv: await tvStatus()
-      });
+      const st = await statusNow();
+      st.late = lateFeeds(st, Date.now(), { feedsOn: CONFIG.FEEDS_POLL_MS > 0 });
+      sendJson(res, method, 200, st);
+      return;
+    }
+    /* 1 Jan 2027: the server's own health. 200 while the scheduler runs,
+       503 when it has stopped (Docker's health check and the watchdog read
+       the code); late lists each outside feed that is late, for the morning
+       alert in Jeevs. Names, times and reasons only. */
+    if (path === "/api/health") {
+      const h = serverHealth({ lastTick, startedAt, held: schedulerHeld });
+      const late = lateFeeds(await statusNow(), Date.now(), { feedsOn: CONFIG.FEEDS_POLL_MS > 0 });
+      sendJson(res, method, h.ok ? 200 : 503, { ...h, version: appVersion(), late }, { "Cache-Control": "no-store" });
       return;
     }
     if (path === "/api/news") { sendJson(res, method, 200, newsPayload()); return; }
@@ -350,6 +351,28 @@ async function handle(req, res) {
   }
 }
 
+/* everything /api/status serves, also read by /api/health */
+async function statusNow() {
+  const ds = datasetStatus();
+  ds.gw = await datasetGW();
+  return {
+    now: new Date().toISOString(),
+    dataset: ds,
+    fpl: fplStatus(),
+    feeds: await feedsStatus(),
+    news: newsStatus(),
+    odds: oddsStatus(),
+    snapshots: snapshotStatus(),
+    field: fieldStatus(),
+    tv: await tvStatus()
+  };
+}
+let _ver = null;
+function appVersion() {
+  if (_ver == null) { try { _ver = (/APP_VERSION="([0-9.]+)"/.exec(readFileSync(join(REPO_ROOT, "app-core.js"), "utf8")) || [])[1] || ""; } catch { _ver = ""; } }
+  return _ver;
+}
+
 /* when the weekly TV push last arrived, for the Status page */
 async function tvStatus() {
   try {
@@ -364,6 +387,9 @@ async function tvStatus() {
    flag so a slow run is never overlapped by the next one. */
 
 const jobs = {};
+/* the health check's view of the scheduler (1 Jan 2027) */
+const startedAt = Date.now();
+let lastTick = null, schedulerHeld = false;
 function job(name, fn) { jobs[name] = { fn, due: 0, busy: false }; }
 
 job("dataset", pollDataset);
@@ -392,6 +418,7 @@ async function runJob(name, nextMs) {
 
 async function tick() {
   const now = Date.now();
+  lastTick = now;
   if (jobs.dataset.due <= now) runJob("dataset", CONFIG.DATASET_POLL_MS);
   const fplEvery = nearDeadline() ? CONFIG.FPL_POLL_NEAR_MS : CONFIG.FPL_POLL_MS;
   if (jobs.fpl.due <= now || priceFetchDue()) runJob("fpl", fplEvery);
@@ -434,8 +461,10 @@ async function main() {
      feeds with live data, and test_rules began failing on unchanged code. */
   if (existsSync(join(CONFIG.STATE_DIR, ".frozen"))) {
     log("server", "state dir is marked .frozen: no upstream fetches");
+    schedulerHeld = true;
     return;
   }
+  if (frozen) schedulerHeld = true;
   setTimeout(() => {
     if (!frozen) tick();
     setInterval(tick, CONFIG.TICK_MS);
