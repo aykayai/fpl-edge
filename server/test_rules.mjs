@@ -81,7 +81,7 @@ try {
   w.AbortController = AbortController; w.setTimeout = setTimeout; w.clearTimeout = clearTimeout; w.scrollTo = () => {};
   w.setInterval = () => 0; w.console = { log() {}, warn() {}, error() {} };
   for (const f of FILES) vm.runInContext(readFileSync(join(ROOT, f), "utf8"), ctx, { filename: f });
-  vm.runInContext(`window.__g={get S(){return S},longAbsences,flaggedShare,parseCSV,render,act,sellPrice,applySwap,planBank,hitCost,planFT,transfersIn,
+  vm.runInContext(`window.__g={get S(){return S},longAbsences,flaggedShare,recentMinutes,parseCSV,blendFpl,render,act,sellPrice,applySwap,planBank,hitCost,planFT,transfersIn,
     weekPts,bestCombo,chipRuleBreak,freeTransfers,squadPlayers,startingXI,chipPlayed,VG,
     teamScore,chipCurve,chipTeam,teamRating,effectiveSquadIds,chipPlans,ftPath,chipWeighted,chipPlayer,legalBestXI,cmpSide,filtered,
     flagNow,flagTitle,startChance,newsDown,statusState,dsTile,dsChips,dsFace,hz4HTML,hzWeeks,lastNextHTML,applyHash,planWeeks,transferLog,capRecord,hPts,rankMilestones,teamRating,lkCalc,lkRankAt,lkTotalAt,ywSim,fieldEO10k,weekPtsFor,
@@ -1029,6 +1029,35 @@ try {
   const selfs = (combo && combo.picks || []).filter(m => m.inn.id === m.out.id || outIds.includes(m.inn.id));
   const nil = (combo && combo.picks || []).filter(m => !(m.gain > 0.05));
   check(combo && selfs.length === 0 && nil.length === 0, "F60 best combination has no self-swap and no zero-gain move", `self ${selfs.length} nil ${nil.length}`);
+
+  /* 1 Jan 2027: his last five fit gameweeks, in minutes a match, count for half */
+  {
+    const rows = (mins, st) => { let t = 0; return mins.map((m, i) => ({ gw: String(i + 1), minutes: String(t += m), status: st ? st[i] : "a" })); };
+    const one = () => 1, near = (a, b) => a != null && Math.abs(a - b) < 1e-9;
+    check(near(g.recentMinutes(rows([90, 90, 90, 90, 90, 90, 20, 0, 0, 10, 0]), one), 6), "Recent minutes: a regular who has lost his place is judged on his last five weeks");
+    check(near(g.recentMinutes(rows([90, 90, 90, 0, 0, 0, 0, 0, 90, 90], "aaaiiiiiaa"), one), 90), "Recent minutes: weeks out injured are skipped, not counted as zero");
+    check(near(g.recentMinutes(rows([90, 90, 90, 0, 90, 90]), w => w === 4 ? 0 : 1), 90), "Recent minutes: a blank gameweek is skipped");
+    check(near(g.recentMinutes(rows([80, 80, 80, 80, 160]), w => w === 5 ? 2 : 1), 80), "Recent minutes: a double counts a match at a time");
+    check(g.recentMinutes(rows([90]), one) === null && g.recentMinutes(undefined, one) === null, "Recent minutes: one week, or none, is not enough to go on");
+  }
+
+  /* 1 Jan 2027: a quarter of FPL's own expected points. 300 invented players on
+     4 points a week each; FPL has half of them at 6 and half at 2. */
+  {
+    const keep = [S.fplLive, S.longBack], ps = [], L = {};
+    for (let i = 1; i <= 300; i++) { ps.push({ id: i, avail: i === 300 ? 0 : 1, gw: { 20: { pts: 4 }, 21: { pts: 4 }, 22: { pts: 0, blank: true } } }); L[i] = { ep: i % 2 ? 6 : 2 }; }
+    S.fplLive = { players: L }; S.longBack = { 1: 1, 3: 2 };
+    g.blendFpl(ps, 20);
+    const at = (i, w) => ps[i - 1].gw[w].pts, total = ps.slice(0, 299).reduce((t, p) => t + p.gw[20].pts, 0);
+    check(at(5, 20) > 4.4 && at(5, 20) < 4.6 && at(6, 20) > 3.4 && at(6, 20) < 3.6, "FPL blend: a quarter of the way to FPL's figure next week", `${at(5, 20).toFixed(2)} / ${at(6, 20).toFixed(2)}`);
+    check(at(5, 21) > 4 && at(5, 21) < at(5, 20) && at(5, 22) === 0, "FPL blend: later weeks move the same way by less, and a blank stays blank", at(5, 21).toFixed(2));
+    check(Math.abs(total - 299 * 4) < 2.5, "FPL blend: the league's total stays ours", total.toFixed(1));
+    check(at(1, 20) === 4 && at(1, 21) === 4 && at(3, 20) > 4.4, "FPL blend: left out for his first two weeks back from a long absence, in after that", `${at(1, 20)} / ${at(3, 20).toFixed(2)}`);
+    check(at(300, 20) === 4, "FPL blend: an unavailable player is not touched");
+    S.fplLive = null; const was = at(7, 20); g.blendFpl(ps, 20);
+    check(at(7, 20) === was, "FPL blend: nothing moves when FPL's figures are missing");
+    [S.fplLive, S.longBack] = keep;
+  }
 
   /* 1 Jan 2027: the server trims last season to one row a player, and the injury
      history silently lost that season from 23 Nov to 1 Jan. What the app works out

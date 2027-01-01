@@ -184,7 +184,7 @@ const KEEPERS = ["Raya", "Donnarumma", "A.Becker", "Lammens", "Pope", "Sánchez"
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const CAL = { 1: [0.51, 0.77], 2: [1.92, 0.33], 3: [2.45, 0.39], 4: [1.18, 0.55] };
 /* xFPL curve (23 Nov 2026), replacing the flat D5 levels: c[pos] x raw^k per match, last */
-const CURVE_K = 0.625, CURVE_C = { 1: 1.85, 2: 1.78, 3: 1.67, 4: 1.98 };
+const CURVE_K = 0.625, CURVE_C = { 1: 1.785, 2: 1.718, 3: 1.612, 4: 1.911 };
 const curve = (x, pos, n) => { if (!(x > 0)) return 0; const m = Math.max(1, n || 1); return m * CURVE_C[pos] * Math.pow(x / m, CURVE_K); };
 const GOAL = { 1: 10, 2: 6, 3: 5, 4: 4 }, CSP = { 1: 4, 2: 4, 3: 1, 4: 0 };
 const SHARE = [[45, .494], [60, .682], [75, .786], [90, .882]];
@@ -320,10 +320,12 @@ function computeModel(R, o = {}) {
   const injX = c => { const h = inj[c]; if (!h || h.now.length + h.last.length < 5) return 0;
     const t = (h.last + "|" + h.now).replace(/x{4,}/g, "xxx").replace("|", ""); return Math.max(0, t.split("x").length - 1 > 0 ? (t.match(/x/g).length / t.length) - 0.12 : 0); };
   /* ... and weeks lost in an absence of 4+ gameweeks count a quarter in his minutes */
-  const weeksLost = {}; { const g = {}; pstat.forEach(s => (g[Math.round(N(s.id))] = g[Math.round(N(s.id))] || []).push(s));
+  const clubGames = (t, gw) => fx.filter(f => f.e === gw && (f.h === t || f.a === t)).length;
+  const weeksLost = {}, justBack = {}; { const g = {}; pstat.forEach(s => (g[Math.round(N(s.id))] = g[Math.round(N(s.id))] || []).push(s));
     for (const id in g) { const t = g[id].map((s, i) => { const b = g[id][i - 1]; if (N(s.minutes) > (b ? N(b.minutes) : 0)) return ".";
         return ["i", "d", "s"].includes(s.status) || (b && ["i", "d"].includes(b.status)) ? "x" : "."; }).join("");
-      weeksLost[id] = (t.match(/x{4,}/g) || []).join("").length; } }
+      weeksLost[id] = (t.match(/x{4,}/g) || []).join("").length;
+      const e = /^.*x{4,}([^x].*)?$/.exec(t); if (e) justBack[id] = (e[1] || "").length < 2; } }
   const hist = {};
   for (const [tag, M, P] of [["last", R.mLast, R.pmLast], ["now", R.mNow, R.pmNow]]) for (let gw = 1; gw <= 38; gw++) {
     const prem = new Set(M[gw - 1].filter(m => isPrem(m.match_id)).map(m => String(m.match_id)));
@@ -408,6 +410,13 @@ function computeModel(R, o = {}) {
       p.gwP = gwP;
       if (gwP >= 1) { const w = cl(gwP / 4, 0, 1); xm = xm * (1 - w) + cl(p.mins / Math.max(1, gwP - 0.75 * weeksLost[p.id]), 0, 90) * w; }
     }
+    /* half his last five fit gameweeks, in minutes a match: weeks his club played, leaving out
+       those he missed flagged; two at least (1 Jan 2027) */
+    { const mine = pstat.filter(s => Math.round(N(s.id)) === p.id), wk = mine.map((s, i) => { const b = mine[i - 1], gw = Math.round(N(s.gw));
+        const games = events.some(e => e.id === gw && e.finished) ? clubGames(p.team, gw) : 0, m = N(s.minutes) - (b ? N(b.minutes) : 0);
+        const out = m <= 0 && (["i", "d", "s"].includes(s.status) || (b && ["i", "d"].includes(b.status)));
+        return games && !out ? cl(m / games, 0, 90) : null; }).filter(x => x != null).slice(-5);
+      if (wk.length >= 2) xm = 0.5 * xm + 0.5 * wk.reduce((a, x) => a + x, 0) / wk.length; }
     p.role = xm;
 
     /* per-90 rates: this season shrunk by minutes/(minutes+450) toward a
@@ -538,6 +547,13 @@ function computeModel(R, o = {}) {
     if (n > 20 && b > 0) players.forEach(p => { const q = p.gw[e]; if (q && !q.blank) q.pts = Math.max(0, q.pts * a / b); });
   }
   players.forEach(p => { for (let e = NEXT; e <= 38; e++) { const q = p.gw[e]; if (q && !q.blank) q.pts = curve(q.pts, p.pos, q.n) * Math.exp(-(0.6 + (e > NEXT ? 2.5 : 0)) * Math.min(0.12, injX(p.code))); } });
+  /* a quarter FPL's own expected points for next week (scaled to our total), half of the change carried on;
+     not for a player in his first two weeks back from 4+ out (1 Jan 2027) */
+  { const on = players.filter(p => p.L && p.L.ep != null && p.avail > 0 && p.gw[NEXT] && !p.gw[NEXT].blank && p.gw[NEXT].pts >= 0.05);
+    const ours = on.reduce((t, p) => t + p.gw[NEXT].pts, 0), theirs = on.reduce((t, p) => t + N(p.L.ep), 0);
+    if (on.length >= 200 && theirs > 0) for (const p of on) { if (justBack[p.id]) continue;
+      const was = p.gw[NEXT].pts, now = 0.75 * was + 0.25 * N(p.L.ep) * ours / theirs, r = now / was;
+      for (const e in p.gw) if (!p.gw[e].blank) p.gw[e].pts = +e === NEXT ? now : p.gw[e].pts * Math.sqrt(cl(r, 0.5, 2)); } }
   return { next: NEXT, gwPlayed, liveOn, clubLive, teams, players, byId: new Map(players.map(p => [p.id, p])) };
 }
 

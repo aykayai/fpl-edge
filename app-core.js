@@ -281,7 +281,7 @@ function applyHash(){
   if(t&&t!==S.tab){closePops();S.tab=t;return true;}
   return false;
 }
-const APP_VERSION="14.23.3";
+const APP_VERSION="14.25.0";
 /* The Convergence mark (25 Nov 2026, Andy): three blades meeting at one point,
    in the UI green. Source and every size: design/brand/. */
 const LOGO=`<svg width="40" height="40" viewBox="0 0 40 40" style="flex:none" role="img" aria-label="FPL Signals"><g transform="translate(0.80 3.68) scale(0.19200)"><polygon points="56,6 100,6 198,84 148,79" fill="#2DDC87"/><polygon points="30,61 198,86 12,103" fill="#2DDC87"/><polygon points="0,164 58,164 192,92 114,99" fill="#2DDC87"/></g></svg>`;
@@ -693,7 +693,8 @@ async function loadAll(force,opts){
       (s.status_weeks?[...s.status_weeks]:[s.status]).forEach(st=>injAdd(c,st,0));});
     pstats.forEach(s=>{const p=byId[s.id];if(p)injAdd(String(p.code),s.status,1);});
     S.injExcess=Object.fromEntries(Object.entries(injN).map(([c,r])=>[c,r.length>=5?Math.max(0,flaggedShare(r)-INJ_HIST.t):0]));
-    S.longOut=longAbsences(pstats);
+    S.wkRows={};pstats.forEach(s=>{const k=Math.round(num(s.id));(S.wkRows[k]=S.wkRows[k]||[]).push(s);});
+    S.longOut=longAbsences(pstats);S.longBack=longAbsences(pstats,true);
 
     /* last season's team goals for and against — the base for the ratings */
     const lt={};const tstat={};
@@ -1618,7 +1619,32 @@ let PROP_W=0;   /* OFF 19 Oct 2026: units mismatch found live (see note above); 
    4.15 scored, his XI -3.5 a week; a free-form calibration did no better. */
 /* c re-scaled 24 Nov with the injury factor (GK x.992 DEF x1.031 MID x1.006
    FWD x1.019) so next week's total stays right; was 1.86/1.73/1.66/1.94 */
-const CURVE={k:0.625,c:{1:1.85,2:1.78,3:1.67,4:1.98}};
+/* 1 Jan 2027 (Andy: trim the later weeks): all four x.965. GW8-18 every week
+   ran about 4% high, next week included; once the FPL blend was in, a deeper
+   cut for later weeks gained nothing. Was 1.85/1.78/1.67/1.98 */
+const CURVE={k:0.625,c:{1:1.785,2:1.718,3:1.612,4:1.911}};
+/* EP (1 Jan 2027, Andy: blend in FPL's own figure). FPL's expected points for
+   the next gameweek, scaled so the league total is ours, count a quarter.
+   Half of what that changes carries into his later weeks, so next week does not
+   stand apart from them (why it was taken out in 2026). FPL works it from the
+   last 30 days, so it is nearly nothing for someone just back: a player in his
+   first two weeks after a long absence keeps our figure.
+   GW8-18 (ten weeks with FPL's figure on file): regulars' next-week rank
+   .238 -> .277, better in 8 of 10 weeks; MAE 1.884 -> 1.854; weeks 2-5 rank
+   .198 -> .213; regulars back from 4+ weeks out 2.35 predicted, 2.35 scored. */
+const EP={w:0.25,carry:0.5,min:0.5,max:2,back:2,need:200};
+function blendFpl(players,next){
+  const L=S.fplLive&&S.fplLive.players;if(!L)return;
+  const ours=p=>{const q=p.gw[next];return q&&!q.blank&&p.avail>0&&q.pts>=0.05?q.pts:0;};
+  const on=players.filter(p=>ours(p)>0&&L[p.id]&&L[p.id].ep!=null);
+  const a=on.reduce((s,p)=>s+ours(p),0),b=on.reduce((s,p)=>s+num(L[p.id].ep),0);
+  if(on.length<EP.need||!(b>0))return;
+  on.forEach(p=>{
+    const back=(S.longBack||{})[p.id];if(back!=null&&back<EP.back)return;
+    const q=(1-EP.w)+EP.w*num(L[p.id].ep)*(a/b)/ours(p),later=Math.pow(clamp(q,EP.min,EP.max),EP.carry);
+    p.fplShift=q;
+    for(let w=next;w<=38;w++){const g=p.gw[w];if(g&&!g.blank)g.pts*=w===next?q:later;}});
+}
 /* INJ_HIST (23-24 Nov 2026, Andy: "only for injury-prone players"). Regulars
    FPL had flagged injured or doubtful in 20%+ of their gameweeks scored 0.77
    of their projection next week and ~0.55-0.80 every week after; rarely
@@ -1642,6 +1668,24 @@ const INJ_HIST={t:0.12,cap:0.12,a:0.6,b:2.5};
    Long-absence returners' next week 1.86 -> 2.46, scored 2.47; everyone's MAE
    1.889 -> 1.899 (flat), weeks 2-5 rank .202 -> .213. */
 const SPELL={long:4,w:0.25,cap:3};
+/* RECENT (1 Jan 2027, Andy: build it). Expected minutes barely noticed a regular
+   losing his place: with 10+ appearances only the games he played counted, so he
+   was still given 49 minutes and played 27. His last five fit gameweeks now count
+   for half. Fit = not a flagged week without minutes, and his club had a match.
+   GW1-18: next-week MAE 1.882 -> 1.853, regulars' rank .279 -> .289 (se .004);
+   weeks 2-5 1.929 -> 1.907, .213 -> .226 (se .0025). */
+const RECENT={w:0.5,n:5,min:2};
+/* rows: his gameweek rows in order, minutes as season totals. matches(gw): how many
+   his club has played in that finished gameweek. Minutes a match, or null. */
+function recentMinutes(rows,matches){
+  let sum=0,c=0;
+  for(let i=(rows||[]).length-1;i>=0&&c<RECENT.n;i--){
+    const s=rows[i],pv=rows[i-1],n=matches(Math.round(num(s.gw)));if(!n)continue;
+    const m=num(s.minutes)-(pv?num(pv.minutes):0);
+    if(m<=0&&(["i","d","s"].includes(s.status)||(pv&&["i","d"].includes(pv.status))))continue;
+    sum+=clamp(m/n,0,90);c++;}
+  return c>=RECENT.min?sum/c:null;
+}
 /* rows [season, flagged] in order: the flagged share with each spell capped */
 function flaggedShare(rows){
   let n=0,f=0,run=0;
@@ -1653,14 +1697,16 @@ function flaggedShare(rows){
 }
 /* gameweeks each player has lost this season in absences of SPELL.long or more:
    no minutes while flagged, or in the week straight after a flag. Rows in gameweek
-   order; their minutes are season totals. */
-function longAbsences(rows){
+   order; their minutes are season totals. With back, the gameweeks since the last
+   such absence instead. */
+function longAbsences(rows,back){
   const by={},out={};rows.forEach(s=>{(by[s.id]=by[s.id]||[]).push(s);});
   Object.entries(by).forEach(([id,r])=>{
-    let run=0,sum=0;const end=()=>{if(run>=SPELL.long)sum+=run;run=0;};
+    let run=0,sum=0,since=null;const end=()=>{if(run>=SPELL.long)sum+=run;run=0;};
     r.forEach((s,i)=>{const pv=r[i-1],played=num(s.minutes)-(pv?num(pv.minutes):0);
-      if(played<=0&&(["i","d","s"].includes(s.status)||(pv&&["i","d"].includes(pv.status))))run++;else end();});
-    end();if(sum)out[Math.round(num(id))]=sum;});
+      if(played<=0&&(["i","d","s"].includes(s.status)||(pv&&["i","d"].includes(pv.status)))){run++;if(run>=SPELL.long)since=0;}
+      else{end();if(since!=null)since++;}});
+    end();if(sum)out[Math.round(num(id))]=back?since:sum;});
   return out;
 }
 function injFactor(code,k){
@@ -1734,6 +1780,10 @@ function buildModel(){
 
   const byEv={};S.fixtures.forEach(f=>{f.ht=anyTeam(f.h);f.at=anyTeam(f.a);
     (byEv[f.event]=byEv[f.event]||[]).push(f);});
+  /* RECENT: a club's matches in a finished gameweek (none in a blank; a week still
+     in play waits, as the dataset's minutes can lag its results) */
+  const doneGw=new Set(evs.filter(e=>e.finished).map(e=>e.id));
+  const matchesIn=(team,gw)=>doneGw.has(gw)?(byEv[gw]||[]).filter(f=>f.ht===team||f.at===team).length:0;
   /* C13: clubs whose match in a week still in play has finished */
   const liveIds=new Set(evs.filter(e=>!e.finished&&e.id<nextEv.id).map(e=>e.id)),clubLive={};
   S.fixtures.forEach(f=>{if(liveIds.has(f.event)&&f.finished){if(f.ht)clubLive[f.ht.id]=1;if(f.at)clubLive[f.at.id]=1;}});
@@ -1921,6 +1971,8 @@ function buildModel(){
         minsSrc=w>=1?"this season":"this season (blend)";
       }
     }
+    const late=recentMinutes((S.wkRows||{})[p.id],gw=>team?matchesIn(team,gw):0);
+    if(late!=null)xMins=xMins*(1-RECENT.w)+late*RECENT.w;
     /* D9: the normal role, before any flag. The flag is applied once, to the
        points of the week it is about, so a return date can bring him back. */
     const roleMins=xMins;
@@ -2229,7 +2281,7 @@ function buildModel(){
       if(e===S.model.next.id)p.rawPts=rawTot;
       /* FPL's own ep_next only exists for the next gameweek. Blending it into
          GW1 alone made that week sit ~0.45 below every later week — a step that
-         is an artefact of the data, not the fixtures. Left out entirely. */
+         is an artefact of the data, not the fixtures. Left out here; see EP. */
       p.gw[e]={pts:Math.max(0,tot*appearFactor(mE)),fixtures:fx,blank:false,csPs,card:cardAdj,
         pPlay:clamp(availE,0,1)*appearShare(mE)*Math.min(1,fx.length)};
     }
@@ -2266,6 +2318,7 @@ function buildModel(){
   /* the xFPL curve, last, on the figure it was fitted on; then injury history */
   players.forEach(p=>{for(let w=nextEv.id;w<=38;w++){const q=p.gw[w];
     if(q&&!q.blank)q.pts=curvePts(q.pts,p.pos,(q.fixtures||[]).length)*injFactor(p.code,w-nextEv.id);}});
+  blendFpl(players,nextEv.id);
   /* A club can only field so many players in a position. Where the projected
      minutes across a club's midfield or defence add up to far more than the
      eleven shirts allow, somebody is going to be rotated — and last season's
