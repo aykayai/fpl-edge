@@ -12,6 +12,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lateFeeds, serverHealth } from "./lib/health.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(HERE, "server.mjs");
@@ -198,7 +199,53 @@ async function buildFixture(root) {
 
 /* ----------------------------- run ----------------------------- */
 
+/* ------------- the server's own health (1 Jan 2027) ------------- */
+/* Each late rule from the change card, with invented status objects and
+   times relative to now. Expectations come from the card's rules, not
+   from the code. */
+function healthChecks() {
+  const now = Date.now(), ago = h => new Date(now - h * 3600000).toISOString();
+  const fresh = () => ({
+    dataset: { stale: false, committedAt: ago(2) },
+    fpl: { fetchedAt: ago(0.2), error: null, nextDeadline: ago(-48), currentGw: 19, currentSince: ago(72) },
+    odds: { state: "ok", fetchedAt: ago(1), error: null },
+    news: { fetchedAt: ago(0.2), perSource: { "Good Feed": { ok: true, fetchedAt: ago(0.2), failingSince: null }, "Flaky Feed": { ok: false, fetchedAt: ago(2), failingSince: ago(2) } } },
+    feeds: { lastOk: ago(0.3), error: null },
+    snapshots: { result: { ok: true, at: ago(24 * 6) } },
+    field: { field: { gw: 19, final: false, lastOk: ago(30), error: null } },
+    tv: { fetchedAt: ago(24 * 4) }
+  });
+  const names = st => lateFeeds(st, now).map(x => x.feed);
+  check("health: fresh status has no late feeds (a source failing 2 hours is not yet late)", names(fresh()).length === 0, JSON.stringify(names(fresh())));
+  const one = (label, change, feed) => { const st = fresh(); change(st); const n = names(st); check("health: " + label, n.length === 1 && n[0] === feed, JSON.stringify(n)); };
+  one("stale stats dataset is late", s => { s.dataset.stale = true; s.dataset.staleReason = "poll failed"; }, "dataset");
+  one("FPL over 3 hours old is late", s => { s.fpl.fetchedAt = ago(3.5); }, "fpl");
+  one("odds over 6 hours old with a match this week are late", s => { s.odds.fetchedAt = ago(7); }, "odds");
+  { const st = fresh(); st.odds.fetchedAt = ago(30); st.fpl.nextDeadline = ago(-24 * 10);
+    check("health: old odds with no match for 10 days are not late", !names(st).includes("odds"), JSON.stringify(names(st))); }
+  { const st = fresh(); st.odds = { state: "nokey", fetchedAt: null };
+    check("health: no odds key is not a late feed", !names(st).includes("odds")); }
+  one("no news pass for over 3 hours is late", s => { s.news.fetchedAt = ago(4); }, "news");
+  one("a news source failing over a day is late, by name", s => { s.news.perSource["Flaky Feed"].failingSince = ago(25); }, "news:Flaky Feed");
+  one("TV listings over 9 days old are late", s => { s.tv.fetchedAt = ago(24 * 9.5); }, "tv");
+  one("TV listings never pushed are late", s => { s.tv = { fetchedAt: null }; }, "tv");
+  one("his team and rivals over 12 hours old are late", s => { s.feeds.lastOk = ago(13); }, "feeds");
+  one("a failed deadline snapshot is late", s => { s.snapshots.result = { ok: false, at: ago(5) }; }, "snapshots");
+  one("no snapshot for over two weeks is late", s => { s.snapshots.result.at = ago(24 * 17); }, "snapshots");
+  one("the field not sampled 12 hours after the deadline is late", s => { s.field.field.gw = 18; s.fpl.currentSince = ago(13); }, "field");
+  { const st = fresh(); st.field.field.gw = 18; st.fpl.currentSince = ago(2);
+    check("health: the field 2 hours after the deadline is not yet late", !names(st).includes("field")); }
+  one("the field failing for two days is late", s => { s.field.field.error = "FPL 503"; s.field.field.lastOk = ago(50); }, "field");
+  { const l = lateFeeds({ ...fresh(), fpl: { ...fresh().fpl, fetchedAt: ago(5) } }, now)[0] || {};
+    check("health: a late feed carries a label, a time and a reason", l.label && l.since && l.why, JSON.stringify(l)); }
+  check("health: a scheduler that ticked a minute ago is healthy", serverHealth({ lastTick: now - 60000, startedAt: now - 3600000 }, now).ok === true);
+  check("health: a scheduler stopped 10 minutes is unhealthy", serverHealth({ lastTick: now - 600000, startedAt: now - 3600000 }, now).ok === false);
+  check("health: a server up 2 minutes, before its first tick, is healthy", serverHealth({ lastTick: null, startedAt: now - 120000 }, now).ok === true);
+  check("health: a test state that never ticks is healthy", serverHealth({ lastTick: null, startedAt: now - 3600000, held: true }, now).ok === true);
+}
+
 async function main() {
+  healthChecks();
   const root = await mkdtemp(join(tmpdir(), "fpl-signals-gate-"));
   await buildFixture(root);
 
@@ -317,6 +364,16 @@ async function main() {
       const hay = rr.body + JSON.stringify(rr.headers);
       check(`no key leak in ${path}`, !hay.includes(ODDS_KEY));
     }
+
+    /* the server's own health over HTTP (1 Jan 2027) */
+    r = await get("/api/health");
+    let h = {}; try { h = JSON.parse(r.body); } catch { /* checked below */ }
+    check("health: /api/health answers 200 with the scheduler running", r.status === 200 && h.ok === true && h.scheduler === "running", r.status + " " + r.body.slice(0, 120));
+    check("health: /api/health names the app version", /^[0-9]+\.[0-9]+\.[0-9]+$/.test(h.version || ""), h.version);
+    check("health: /api/health lists late feeds (the stub's TV was never pushed)", Array.isArray(h.late) && h.late.some(x => x.feed === "tv"), JSON.stringify(h.late));
+    check("health: /api/status carries the same late list", Array.isArray((await status()).late));
+    check("no key leak in /api/health", !(r.body + JSON.stringify(r.headers)).includes(ODDS_KEY));
+    check("health: PUT /api/health is 405", (await get("/api/health", { method: "PUT" })).status === 405);
 
     /* TV channels: empty until the PC pushes, then served as pushed */
     r = await get("/api/tv");

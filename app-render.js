@@ -2017,31 +2017,6 @@ function tnOpen(){
   sp.forEach(p=>{snap.sc[p.id]=startChance(p);snap.yc[p.id]=tnYc(p,st);const l=fplLive(p)||{};snap.pen[p.id]=l.pen??null;});
   LS.set("tnSeen",snap);S.tnOpen=true;
 }
-function tnStories(p,since){
-  const seen=new Set();
-  return [...(S.news||[]),...(S.squadNews||[])].filter(n=>(n.ids||[]).includes(p.id)&&n.time>since)
-    .filter(n=>{const k=newsKey(n.title);if(seen.has(k))return false;seen.add(k);return true;}).sort((a,b)=>b.time-a.time);
-}
-function tnFeed(sp,since,prev,st){
-  const ev=[],now=Date.now();
-  sp.forEach(p=>{
-    let was=100;flagRows(p).forEach(r=>{const c=flagChance(r),t=flagT(r);
-      if(c!==was&&t>since)ev.push({t,ic:c>was?"check":"triangle-alert",tone:c>was?"#3DDC97":c===0?"#FF5A6E":"#FF9F2E",p,
-        a:c>=100?`Flag cleared: ${was}% → 100%`:was>=100?`Flag set: 100% → ${c}%`:`Flag changed: ${was}% → ${c}%`,b:tnWhy({news:r.news})||(c>=100?"Fit again":"FPL flag")});
-      was=c;});
-    const s=tnStories(p,since).filter(n=>["inj","ret","team","pc"].includes(n.cat))[0];
-    if(s)ev.push({t:s.time,ic:"info",tone:"#7AA2FF",p,a:s.title,b:(s.pub&&s.pub!==s.src?s.pub:s.src)||"News",url:s.url});
-    if(prev){
-      const sc=startChance(p),o=prev.sc&&prev.sc[p.id];
-      if(o!=null&&Math.abs(sc-o)>=15){const r=tnRecent(p);ev.push({t:now,ic:"activity",tone:"#FFB020",p,a:`Start chance ${o}% → ${sc}%`,b:`started ${r.starts} of the last ${r.n||6}`,fresh:true});}
-      const y=tnYc(p,st),oy=prev.yc&&prev.yc[p.id];
-      if(oy!=null&&y>oy)ev.push({t:now,ic:"flag-triangle-right",tone:"#FFD23F",p,a:`Yellow card number ${y}`,b:tnBanNext(p,VG(),st)?"one more is a ban":"booked",fresh:true});
-      const pen=(fplLive(p)||{}).pen,op=prev.pen?prev.pen[p.id]:undefined;
-      if(op!==undefined&&pen===1&&op!==1)ev.push({t:now,ic:"circle-dot",tone:"#22D3EE",p,a:"Now first on penalties",b:"FPL set-piece order",fresh:true});
-    }
-  });
-  return ev.sort((a,b)=>b.t-a.t);
-}
 function tnCell(p,e,g,s){
   const q=p.gw[e],blank=!q||q.blank||!q.fixtures.length,dbl=!!(q&&q.fixtures.length>1);
   const c=(k,t,tip)=>`<span class="tn-c ${k}" title="GW${e}: ${esc(tip)}">${t}</span>`;

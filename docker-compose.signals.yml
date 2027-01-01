@@ -24,6 +24,23 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    # Own checks (Andy, 1 Jan 2027: "start doing this"). Limits as Fintel
+    # has: memory capped so a runaway cannot starve Jeevs on the same
+    # server, and the file system read-only (everything it writes is in
+    # /state; /tmp is in memory).
+    mem_limit: 1g
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    # 200 while the scheduler runs (/api/health); tools/server/checks.sh
+    # restarts it after two unhealthy looks, at most once in six hours
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
     # S9 (audit, 22 Nov 2026): container logs rotate instead of growing forever
     logging:
       driver: json-file
